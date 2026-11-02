@@ -8,6 +8,26 @@
 <body>
   <h1>ASM Simulator</h1>
   <p>Emulator version: <span id="version">loading…</span></p>
+  <p>Demo program (toy ISA): r0 += 1, r1 += 2, r2 += 3, jump to 0.</p>
+  <p>
+    <label for="clock">Clock</label>
+    <select id="clock">
+      <option value="10">10 Hz</option>
+      <option value="1000" selected>1 kHz</option>
+      <option value="1000000">1 MHz</option>
+      <option value="0">Unlimited</option>
+    </select>
+    <button id="start" type="button">Start</button>
+  </p>
+  <p>
+    <button id="step" type="button">Step</button>
+    <button id="run" type="button">Run 100</button>
+    <button id="reset" type="button">Reset</button>
+  </p>
+  <h2>State</h2>
+  <pre id="state"></pre>
+  <h2>Memory</h2>
+  <pre id="memory"></pre>
   <script src="wasm_exec.js"></script>
   <script src="main.js"></script>
 </body>

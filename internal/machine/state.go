@@ -1,0 +1,38 @@
+package machine
+
+type State struct {
+	ISA     string   `json:"isa"`
+	PC      uint32   `json:"pc"`
+	Regs    []uint32 `json:"regs"`
+	Status  uint32   `json:"status"`
+	Halted  bool     `json:"halted"`
+	Error   string   `json:"error,omitempty"`
+	Steps   uint64   `json:"steps"`
+	Cycles  uint64   `json:"cycles"`
+	ClockHz uint64   `json:"clockHz"`
+}
+
+func (m *Machine) State() State {
+	s := State{
+		ISA:     m.ISA.Name(),
+		PC:      m.PC,
+		Regs:    append([]uint32(nil), m.Regs...),
+		Status:  m.Status,
+		Halted:  m.Halted,
+		Steps:   m.Steps,
+		Cycles:  m.Cycles,
+		ClockHz: m.ClockHz,
+	}
+	if m.Err != nil {
+		s.Error = m.Err.Error()
+	}
+	return s
+}
+
+func (m *Machine) ReadRange(start uint32, count int) []uint32 {
+	words := make([]uint32, count)
+	for i := range words {
+		words[i] = m.Memory.Read(start + uint32(i))
+	}
+	return words
+}
