@@ -1,132 +1,101 @@
 package lc3
 
-import "github.com/dmytro-mar/project-competition/internal/machine"
+import (
+	"fmt"
 
-type alu struct {
-	and       bool
-	dr, sr1   uint32
-	sr2       uint32
-	immediate bool
-	imm       uint32
-}
+	"github.com/dmytro-mar/project-competition/internal/machine"
+)
 
-func (i alu) Execute(m *machine.Machine) error {
-	b := i.imm
-	if !i.immediate {
-		b = m.Regs[i.sr2]
+const (
+	opBR   = 0x0
+	opADD  = 0x1
+	opLD   = 0x2
+	opST   = 0x3
+	opJSR  = 0x4
+	opAND  = 0x5
+	opLDR  = 0x6
+	opSTR  = 0x7
+	opRTI  = 0x8
+	opNOT  = 0x9
+	opLDI  = 0xA
+	opSTI  = 0xB
+	opJMP  = 0xC
+	opRES  = 0xD
+	opLEA  = 0xE
+	opTRAP = 0xF
+)
+
+func (CPU) Execute(m *machine.Machine, word uint32) error {
+	dr := bits(word, 11, 9)
+	sr1 := bits(word, 8, 6)
+	off9 := signExtend(bits(word, 8, 0), 9)
+	off6 := signExtend(bits(word, 5, 0), 6)
+
+	switch op := word >> 12; op {
+	case opADD, opAND:
+		b := signExtend(bits(word, 4, 0), 5)
+		if bits(word, 5, 5) == 0 {
+			b = m.Regs[bits(word, 2, 0)]
+		}
+
+		if op == opAND {
+			setReg(m, dr, m.Regs[sr1]&b)
+		} else {
+			setReg(m, dr, m.Regs[sr1]+b)
+		}
+
+	case opNOT:
+		setReg(m, dr, ^m.Regs[sr1])
+
+	case opBR:
+		if dr&m.Status != 0 {
+			m.PC = wrap(m.PC + off9)
+		}
+
+	case opJMP:
+		m.PC = m.Regs[sr1]
+
+	case opJSR:
+		// The target is read before R7 is overwritten so that JSRR R7 jumps to the old R7,
+		// as the LC-3 spec requires; the jmeiners reference VM gets this case wrong.
+		target := m.Regs[sr1]
+		if bits(word, 11, 11) == 1 {
+			target = wrap(m.PC + signExtend(bits(word, 10, 0), 11))
+		}
+
+		m.Regs[R7] = m.PC
+		m.PC = target
+
+	case opLD:
+		setReg(m, dr, m.Memory.Read(wrap(m.PC+off9)))
+
+	case opLDI:
+		setReg(m, dr, m.Memory.Read(m.Memory.Read(wrap(m.PC+off9))))
+
+	case opLDR:
+		setReg(m, dr, m.Memory.Read(wrap(m.Regs[sr1]+off6)))
+
+	case opLEA:
+		// Sets the condition flags like the jmeiners reference VM does; the 3rd-edition LC-3 spec does not.
+		setReg(m, dr, m.PC+off9)
+
+	case opST:
+		m.Memory.Write(wrap(m.PC+off9), m.Regs[dr])
+
+	case opSTI:
+		m.Memory.Write(m.Memory.Read(wrap(m.PC+off9)), m.Regs[dr])
+
+	case opSTR:
+		m.Memory.Write(wrap(m.Regs[sr1]+off6), m.Regs[dr])
+
+	case opTRAP:
+		m.Regs[R7] = m.PC
+		m.PC = m.Memory.Read(bits(word, 7, 0))
+
+	// Privilege levels were dropped from this LC-3, so RTI has nothing to return to.
+	case opRTI, opRES:
+		return fmt.Errorf("%w %04b in x%04X", ErrIllegalOpcode, op, word)
 	}
-
-	if i.and {
-		setReg(m, i.dr, m.Regs[i.sr1]&b)
-	} else {
-		setReg(m, i.dr, m.Regs[i.sr1]+b)
-	}
-
-	return nil
-}
-
-type not struct{ dr, sr uint32 }
-
-func (i not) Execute(m *machine.Machine) error {
-	setReg(m, i.dr, ^m.Regs[i.sr])
-	return nil
-}
-
-type br struct{ nzp, offset uint32 }
-
-func (i br) Execute(m *machine.Machine) error {
-	if i.nzp&m.Status != 0 {
-		m.PC = wrap(m.PC + i.offset)
-	}
-
-	return nil
-}
-
-type jmp struct{ base uint32 }
-
-func (i jmp) Execute(m *machine.Machine) error {
-	m.PC = m.Regs[i.base]
-	return nil
-}
-
-type jsr struct{ offset uint32 }
-
-func (i jsr) Execute(m *machine.Machine) error {
-	m.Regs[R7] = m.PC
-	m.PC = wrap(m.PC + i.offset)
-
-	return nil
-}
-
-type jsrr struct{ base uint32 }
-
-// The target is read before R7 is overwritten so that JSRR R7 jumps to the old R7,
-// as the LC-3 spec requires; the jmeiners reference VM gets this case wrong.
-func (i jsrr) Execute(m *machine.Machine) error {
-	target := m.Regs[i.base]
-	m.Regs[R7] = m.PC
-	m.PC = target
-
-	return nil
-}
-
-type ld struct{ dr, offset uint32 }
-
-func (i ld) Execute(m *machine.Machine) error {
-	setReg(m, i.dr, m.Memory.Read(wrap(m.PC+i.offset)))
-	return nil
-}
-
-type ldi struct{ dr, offset uint32 }
-
-func (i ldi) Execute(m *machine.Machine) error {
-	addr := m.Memory.Read(wrap(m.PC + i.offset))
-	setReg(m, i.dr, m.Memory.Read(addr))
-
-	return nil
-}
-
-type ldr struct{ dr, base, offset uint32 }
-
-func (i ldr) Execute(m *machine.Machine) error {
-	setReg(m, i.dr, m.Memory.Read(wrap(m.Regs[i.base]+i.offset)))
-	return nil
-}
-
-type lea struct{ dr, offset uint32 }
-
-// Sets the condition flags like the jmeiners reference VM does; the 3rd-edition LC-3 spec does not.
-func (i lea) Execute(m *machine.Machine) error {
-	setReg(m, i.dr, m.PC+i.offset)
-	return nil
-}
-
-type st struct{ sr, offset uint32 }
-
-func (i st) Execute(m *machine.Machine) error {
-	m.Memory.Write(wrap(m.PC+i.offset), m.Regs[i.sr])
-	return nil
-}
-
-type sti struct{ sr, offset uint32 }
-
-func (i sti) Execute(m *machine.Machine) error {
-	m.Memory.Write(m.Memory.Read(wrap(m.PC+i.offset)), m.Regs[i.sr])
-	return nil
-}
-
-type str struct{ sr, base, offset uint32 }
-
-func (i str) Execute(m *machine.Machine) error {
-	m.Memory.Write(wrap(m.Regs[i.base]+i.offset), m.Regs[i.sr])
-	return nil
-}
-
-type trap struct{ vector uint32 }
-
-func (i trap) Execute(m *machine.Machine) error {
-	m.Regs[R7] = m.PC
-	m.PC = m.Memory.Read(i.vector)
 
 	return nil
 }

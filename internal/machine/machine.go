@@ -7,16 +7,13 @@ import (
 
 var ErrHalted = errors.New("machine is halted")
 
-type Instruction interface {
-	Execute(m *Machine) error
-}
-
 type ISA interface {
 	Name() string
 	RegisterCount() int
 	Reset(m *Machine)
 	Fetch(m *Machine) uint32
-	Decode(word uint32) (Instruction, error)
+	Execute(m *Machine, word uint32) error
+	Cycles(word uint32) uint64
 }
 
 type Machine struct {
@@ -76,15 +73,9 @@ func (m *Machine) Step() error {
 	}
 
 	word := m.ISA.Fetch(m)
-	inst, err := m.ISA.Decode(word)
+	err := m.ISA.Execute(m, word)
 
-	cycles := uint64(1)
-	if err == nil {
-		cycles = cost(inst)
-		err = inst.Execute(m)
-	}
-
-	m.Cycles += cycles
+	m.Cycles += m.cost(word)
 	m.Steps++
 
 	if err != nil {

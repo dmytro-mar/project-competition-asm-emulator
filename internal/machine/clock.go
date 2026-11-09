@@ -5,17 +5,9 @@ import "time"
 // Longer gaps (a backgrounded tab, a paused debugger) would otherwise be replayed as one huge burst.
 const MaxAdvance = 100 * time.Millisecond
 
-type Timed interface {
-	Cycles() uint64
-}
-
 // A zero-cycle instruction would never consume credit, letting Advance loop forever.
-func cost(inst Instruction) uint64 {
-	if t, ok := inst.(Timed); ok {
-		return max(t.Cycles(), 1)
-	}
-
-	return 1
+func (m *Machine) cost(word uint32) uint64 {
+	return max(m.ISA.Cycles(word), 1)
 }
 
 // Advance runs as many cycles as ClockHz allows in elapsed. Credit is kept in cycle-nanoseconds

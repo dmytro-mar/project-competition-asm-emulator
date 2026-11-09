@@ -32,43 +32,28 @@ func (Toy) Fetch(m *machine.Machine) uint32 {
 	return word
 }
 
-func (Toy) Decode(word uint32) (machine.Instruction, error) {
+func (Toy) Execute(m *machine.Machine, word uint32) error {
 	switch word >> 12 {
 	case OpHalt:
-		return halt{}, nil
+		m.Halt()
 	case OpAddi:
-		return addi{reg: word >> 8 & 3, imm: word & 0xFF}, nil
+		reg := word >> 8 & 3
+		m.Regs[reg] = (m.Regs[reg] + word&0xFF) & 0xFFFF
 	case OpJmp:
-		return jmp{addr: word & 0xFFF}, nil
+		m.PC = word & 0xFFF
 	case OpWait:
-		return wait{cycles: uint64(word & 0xFFF)}, nil
+		// Wait only exists to cost cycles, which Cycles reports.
+	default:
+		return fmt.Errorf("illegal instruction 0x%04X", word)
 	}
 
-	return nil, fmt.Errorf("illegal instruction 0x%04X", word)
-}
-
-type halt struct{}
-
-func (halt) Execute(m *machine.Machine) error {
-	m.Halt()
 	return nil
 }
 
-type addi struct{ reg, imm uint32 }
+func (Toy) Cycles(word uint32) uint64 {
+	if word>>12 == OpWait {
+		return uint64(word & 0xFFF)
+	}
 
-func (i addi) Execute(m *machine.Machine) error {
-	m.Regs[i.reg] = (m.Regs[i.reg] + i.imm) & 0xFFFF
-	return nil
+	return 1
 }
-
-type jmp struct{ addr uint32 }
-
-func (i jmp) Execute(m *machine.Machine) error {
-	m.PC = i.addr
-	return nil
-}
-
-type wait struct{ cycles uint64 }
-
-func (wait) Execute(*machine.Machine) error { return nil }
-func (i wait) Cycles() uint64               { return i.cycles }
