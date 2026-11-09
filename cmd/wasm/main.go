@@ -8,15 +8,13 @@ import (
 	"syscall/js"
 	"time"
 
-	"github.com/dmytro-mar/project-competition/internal/machine"
-	"github.com/dmytro-mar/project-competition/internal/machine/machinetest"
+	"github.com/dmytro-mar/project-competition/internal/lc3"
 )
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 func main() {
-	// Temporary until the LC-3 CPU exists; the bridge only depends on machine.ISA.
-	m := machine.New(machinetest.Toy{}, machine.NewMemory16(1<<16))
+	m := lc3.New()
 
 	emulator := js.Global().Get("Object").New()
 	export(emulator, "version", func([]js.Value) (any, error) {
@@ -31,6 +29,14 @@ func main() {
 			words[i] = uint32(args[1].Index(i).Int())
 		}
 		return nil, m.Load(uint32(args[0].Int()), words)
+	})
+	export(emulator, "loadObj", func(args []js.Value) (any, error) {
+		if err := expectArgs(args, js.TypeObject); err != nil {
+			return nil, err
+		}
+		data := make([]byte, args[0].Length())
+		js.CopyBytesToGo(data, args[0])
+		return lc3.LoadObject(m, data)
 	})
 	export(emulator, "step", func([]js.Value) (any, error) {
 		m.Step()

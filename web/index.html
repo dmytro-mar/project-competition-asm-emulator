@@ -8,7 +8,22 @@
 <body>
   <h1>ASM Simulator</h1>
   <p>Emulator version: <span id="version">loading…</span></p>
-  <p>Demo program (toy ISA): r0 += 1, r1 += 2, r2 += 3, jump to 0.</p>
+  <h2>Demo program</h2>
+  <p>Sums a 5-element array into SUM, then loops at END.</p>
+  <pre>
+x3000        LEA   R1, ARRAY
+x3001        LD    R2, COUNT
+x3002        AND   R0, R0, #0
+x3003 LOOP   LDR   R3, R1, #0
+x3004        ADD   R0, R0, R3
+x3005        ADD   R1, R1, #1
+x3006        ADD   R2, R2, #-1
+x3007        BRp   LOOP
+x3008        ST    R0, SUM
+x3009 END    BRnzp END
+x300A COUNT  .FILL #5
+x300B SUM    .FILL #0
+x300C ARRAY  .FILL #3, #7, #-2, #10, #100</pre>
   <p>
     <label for="clock">Clock</label>
     <select id="clock">
@@ -24,8 +39,9 @@
     <button id="run" type="button">Run 100</button>
     <button id="reset" type="button">Reset</button>
   </p>
-  <h2>State</h2>
-  <pre id="state"></pre>
+  <p id="status"></p>
+  <h2>Registers</h2>
+  <pre id="registers"></pre>
   <h2>Memory</h2>
   <pre id="memory"></pre>
   <script src="wasm_exec.js"></script>
