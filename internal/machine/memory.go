@@ -24,6 +24,7 @@ func (m *Memory16) Read(addr uint32) uint32 {
 	if int(addr) >= len(m.words) {
 		return 0
 	}
+
 	return uint32(m.words[addr])
 }
 
@@ -31,5 +32,6 @@ func (m *Memory16) Write(addr, value uint32) {
 	if int(addr) >= len(m.words) {
 		return
 	}
+
 	m.words[addr] = uint16(value)
 }

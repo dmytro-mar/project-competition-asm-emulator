@@ -18,6 +18,7 @@ func TestLoadObject(t *testing.T) {
 	if origin != 0x3000 {
 		t.Fatalf("origin = x%04X, want x3000", origin)
 	}
+
 	check(t, m, expect{
 		mem:    map[uint32]uint32{0x3000: 0xE20B, 0x3001: 0x1234},
 		pc:     lc3.ResetPC,
@@ -30,12 +31,16 @@ func TestLoadObjectRunsSumArrayProgram(t *testing.T) {
 	for _, w := range sumArrayProgram() {
 		data = append(data, byte(w>>8), byte(w))
 	}
+
 	m := lc3.New()
 
 	if _, err := lc3.LoadObject(m, data); err != nil {
 		t.Fatal(err)
 	}
-	m.Run(1000)
+
+	if _, err := m.Run(1000); err != nil {
+		t.Fatal(err)
+	}
 
 	if got := m.Memory.Read(sumAddr); got != 118 {
 		t.Fatalf("sum = %d, want 118", got)

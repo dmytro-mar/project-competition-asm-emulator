@@ -1,0 +1,33 @@
+version: "2"
+
+linters:
+  enable:
+    - errorlint
+    - misspell
+    - revive
+    - unconvert
+    - wsl_v5
+  settings:
+    revive:
+      rules:
+        - name: blank-imports
+        - name: error-naming
+        - name: error-strings
+        - name: errorf
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: range
+        - name: receiver-naming
+        - name: redefines-builtin-id
+        - name: superfluous-else
+        - name: unreachable-code
+        - name: var-declaration
+    wsl_v5:
+      allow-first-in-block: true
+      allow-whole-block: false
+      branch-max-lines: 2
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

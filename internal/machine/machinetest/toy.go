@@ -28,6 +28,7 @@ func (Toy) Reset(*machine.Machine) {}
 func (Toy) Fetch(m *machine.Machine) uint32 {
 	word := m.Memory.Read(m.PC)
 	m.PC = (m.PC + 1) & 0xFFFF
+
 	return word
 }
 
@@ -42,6 +43,7 @@ func (Toy) Decode(word uint32) (machine.Instruction, error) {
 	case OpWait:
 		return wait{cycles: uint64(word & 0xFFF)}, nil
 	}
+
 	return nil, fmt.Errorf("illegal instruction 0x%04X", word)
 }
 

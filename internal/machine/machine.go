@@ -37,6 +37,7 @@ type Machine struct {
 func New(isa ISA, mem Memory) *Machine {
 	m := &Machine{ISA: isa, Memory: mem}
 	m.Reset()
+
 	return m
 }
 
@@ -61,9 +62,11 @@ func (m *Machine) Load(origin uint32, words []uint32) error {
 	if uint64(origin)+uint64(len(words)) > uint64(m.Memory.Size()) {
 		return fmt.Errorf("program of %d words at 0x%X does not fit in %d words of memory", len(words), origin, m.Memory.Size())
 	}
+
 	for i, w := range words {
 		m.Memory.Write(origin+uint32(i), w)
 	}
+
 	return nil
 }
 
@@ -71,20 +74,26 @@ func (m *Machine) Step() error {
 	if m.Halted {
 		return ErrHalted
 	}
+
 	word := m.ISA.Fetch(m)
 	inst, err := m.ISA.Decode(word)
+
 	cycles := uint64(1)
 	if err == nil {
 		cycles = cost(inst)
 		err = inst.Execute(m)
 	}
+
 	m.Cycles += cycles
 	m.Steps++
+
 	if err != nil {
 		m.Err = err
 		m.Halted = true
+
 		return err
 	}
+
 	return nil
 }
 
@@ -95,7 +104,9 @@ func (m *Machine) Run(maxSteps int) (int, error) {
 		if err := m.Step(); err != nil {
 			return n, err
 		}
+
 		n++
 	}
+
 	return n, nil
 }

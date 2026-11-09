@@ -15,11 +15,13 @@ func (i alu) Execute(m *machine.Machine) error {
 	if !i.immediate {
 		b = m.Regs[i.sr2]
 	}
+
 	if i.and {
 		setReg(m, i.dr, m.Regs[i.sr1]&b)
 	} else {
 		setReg(m, i.dr, m.Regs[i.sr1]+b)
 	}
+
 	return nil
 }
 
@@ -36,6 +38,7 @@ func (i br) Execute(m *machine.Machine) error {
 	if i.nzp&m.Status != 0 {
 		m.PC = wrap(m.PC + i.offset)
 	}
+
 	return nil
 }
 
@@ -51,6 +54,7 @@ type jsr struct{ offset uint32 }
 func (i jsr) Execute(m *machine.Machine) error {
 	m.Regs[R7] = m.PC
 	m.PC = wrap(m.PC + i.offset)
+
 	return nil
 }
 
@@ -62,6 +66,7 @@ func (i jsrr) Execute(m *machine.Machine) error {
 	target := m.Regs[i.base]
 	m.Regs[R7] = m.PC
 	m.PC = target
+
 	return nil
 }
 
@@ -77,6 +82,7 @@ type ldi struct{ dr, offset uint32 }
 func (i ldi) Execute(m *machine.Machine) error {
 	addr := m.Memory.Read(wrap(m.PC + i.offset))
 	setReg(m, i.dr, m.Memory.Read(addr))
+
 	return nil
 }
 
@@ -121,5 +127,6 @@ type trap struct{ vector uint32 }
 func (i trap) Execute(m *machine.Machine) error {
 	m.Regs[R7] = m.PC
 	m.PC = m.Memory.Read(i.vector)
+
 	return nil
 }

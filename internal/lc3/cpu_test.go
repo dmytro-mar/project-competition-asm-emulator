@@ -173,6 +173,7 @@ func TestInstructions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			m := lc3.New()
 			m.Memory.Write(lc3.ResetPC, tt.instr)
+
 			if tt.setup != nil {
 				tt.setup(m)
 			}
@@ -206,6 +207,7 @@ func TestIllegalOpcodesHalt(t *testing.T) {
 		if err := m.Step(); !errors.Is(err, lc3.ErrIllegalOpcode) {
 			t.Fatalf("x%04X: got %v, want ErrIllegalOpcode", word, err)
 		}
+
 		if !m.Halted {
 			t.Fatalf("x%04X: machine kept running", word)
 		}
@@ -222,19 +224,23 @@ func TestResetState(t *testing.T) {
 
 func check(t *testing.T, m *machine.Machine, want expect) {
 	t.Helper()
+
 	for r, v := range want.regs {
 		if m.Regs[r] != v {
 			t.Errorf("R%d = x%04X, want x%04X", r, m.Regs[r], v)
 		}
 	}
+
 	for addr, v := range want.mem {
 		if got := m.Memory.Read(addr); got != v {
 			t.Errorf("mem[x%04X] = x%04X, want x%04X", addr, got, v)
 		}
 	}
+
 	if m.PC != want.pc {
 		t.Errorf("PC = x%04X, want x%04X", m.PC, want.pc)
 	}
+
 	if m.Status != want.status {
 		t.Errorf("flags = %03b, want %03b", m.Status, want.status)
 	}

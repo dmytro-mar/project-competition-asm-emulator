@@ -36,6 +36,7 @@ func (CPU) Reset(m *machine.Machine) {
 func (CPU) Fetch(m *machine.Machine) uint32 {
 	word := m.Memory.Read(m.PC)
 	m.PC = wrap(m.PC + 1)
+
 	return word
 }
 
@@ -55,6 +56,7 @@ func (CPU) Decode(word uint32) (machine.Instruction, error) {
 		} else {
 			a.sr2 = bits(word, 2, 0)
 		}
+
 		return a, nil
 	case 0x2:
 		return ld{dr: dr, offset: off9}, nil
@@ -64,6 +66,7 @@ func (CPU) Decode(word uint32) (machine.Instruction, error) {
 		if bits(word, 11, 11) == 1 {
 			return jsr{offset: signExtend(bits(word, 10, 0), 11)}, nil
 		}
+
 		return jsrr{base: sr1}, nil
 	case 0x6:
 		return ldr{dr: dr, base: sr1, offset: off6}, nil
@@ -94,6 +97,7 @@ func signExtend(v uint32, width uint) uint32 {
 	if v&(1<<(width-1)) != 0 {
 		v |= 0xFFFF << width
 	}
+
 	return wrap(v)
 }
 

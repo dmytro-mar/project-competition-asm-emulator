@@ -26,6 +26,7 @@ func (m *Machine) State() State {
 	if m.Err != nil {
 		s.Error = m.Err.Error()
 	}
+
 	return s
 }
 
@@ -34,5 +35,6 @@ func (m *Machine) ReadRange(start uint32, count int) []uint32 {
 	for i := range words {
 		words[i] = m.Memory.Read(start + uint32(i))
 	}
+
 	return words
 }

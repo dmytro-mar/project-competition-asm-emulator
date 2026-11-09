@@ -12,10 +12,12 @@ import (
 
 func newToy(t *testing.T, program ...uint32) *machine.Machine {
 	t.Helper()
+
 	m := machine.New(mt.Toy{}, machine.NewMemory16(0x100))
 	if err := m.Load(0, program); err != nil {
 		t.Fatal(err)
 	}
+
 	return m
 }
 
@@ -25,6 +27,7 @@ func TestStepExecutesAndAdvancesPC(t *testing.T) {
 	if err := m.Step(); err != nil {
 		t.Fatal(err)
 	}
+
 	if m.Regs[1] != 5 || m.PC != 1 || m.Steps != 1 {
 		t.Fatalf("got r1=%d pc=%d steps=%d, want 5, 1, 1", m.Regs[1], m.PC, m.Steps)
 	}
@@ -37,6 +40,7 @@ func TestRunStopsAtHalt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if n != 3 || !m.Halted || m.Regs[0] != 3 {
 		t.Fatalf("got n=%d halted=%v r0=%d, want 3, true, 3", n, m.Halted, m.Regs[0])
 	}
@@ -49,6 +53,7 @@ func TestRunRespectsStepLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if n != 10 || m.Halted || m.Regs[0] != 5 {
 		t.Fatalf("got n=%d halted=%v r0=%d, want 10, false, 5", n, m.Halted, m.Regs[0])
 	}
@@ -56,11 +61,14 @@ func TestRunRespectsStepLimit(t *testing.T) {
 
 func TestStepAfterHaltFails(t *testing.T) {
 	m := newToy(t, mt.Halt())
-	m.Step()
+	if err := m.Step(); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := m.Step(); !errors.Is(err, machine.ErrHalted) {
 		t.Fatalf("got %v, want ErrHalted", err)
 	}
+
 	if m.Err != nil {
 		t.Fatalf("stepping a halted machine must not record an error, got %v", m.Err)
 	}
@@ -72,6 +80,7 @@ func TestIllegalInstructionHaltsWithError(t *testing.T) {
 	if err := m.Step(); err == nil {
 		t.Fatal("expected an error")
 	}
+
 	if !m.Halted || m.Err == nil {
 		t.Fatalf("got halted=%v err=%v, want halted with error", m.Halted, m.Err)
 	}
@@ -79,13 +88,16 @@ func TestIllegalInstructionHaltsWithError(t *testing.T) {
 
 func TestResetClearsCPUStateButKeepsMemory(t *testing.T) {
 	m := newToy(t, mt.Addi(2, 7), mt.Halt())
-	m.Run(10)
+	if _, err := m.Run(10); err != nil {
+		t.Fatal(err)
+	}
 
 	m.Reset()
 
 	if m.PC != 0 || m.Regs[2] != 0 || m.Halted || m.Steps != 0 || m.Err != nil {
 		t.Fatalf("CPU state not cleared: %+v", m.State())
 	}
+
 	if m.Memory.Read(0) != mt.Addi(2, 7) {
 		t.Fatal("reset must keep the loaded program")
 	}
@@ -121,16 +133,20 @@ func TestMemory16TruncatesToSixteenBits(t *testing.T) {
 
 func TestStateJSON(t *testing.T) {
 	m := newToy(t, mt.Addi(3, 9), 0xF000)
-	m.Run(10)
+	if _, err := m.Run(10); err == nil {
+		t.Fatal("want illegal instruction error")
+	}
 
 	data, err := json.Marshal(m.State())
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	var got map[string]any
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)
 	}
+
 	want := map[string]any{
 		"isa":     "toy",
 		"pc":      2.0,

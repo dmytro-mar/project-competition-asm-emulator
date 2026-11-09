@@ -14,6 +14,7 @@ func cost(inst Instruction) uint64 {
 	if t, ok := inst.(Timed); ok {
 		return max(t.Cycles(), 1)
 	}
+
 	return 1
 }
 
@@ -24,6 +25,7 @@ func (m *Machine) Advance(elapsed time.Duration) (uint64, error) {
 	if m.ClockHz == 0 || m.Halted {
 		return 0, nil
 	}
+
 	elapsed = min(elapsed, MaxAdvance)
 	m.credit += int64(m.ClockHz) * elapsed.Nanoseconds()
 
@@ -32,10 +34,12 @@ func (m *Machine) Advance(elapsed time.Duration) (uint64, error) {
 		before := m.Cycles
 		err := m.Step()
 		m.credit -= int64(m.Cycles-before) * int64(time.Second)
+
 		if err != nil || m.Halted {
 			m.credit = 0
 			return m.Cycles - start, err
 		}
 	}
+
 	return m.Cycles - start, nil
 }

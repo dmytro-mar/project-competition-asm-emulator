@@ -13,6 +13,7 @@ async function loadEmulator() {
   const go = new Go();
   const { instance } = await WebAssembly.instantiateStreaming(fetch("main.wasm"), go.importObject);
   go.run(instance);
+
   return wrapErrors(globalThis.emulator);
 }
 
@@ -23,9 +24,11 @@ function wrapErrors(raw) {
     wrapped[name] = (...args) => {
       const result = fn(...args);
       if (result instanceof Error) throw result;
+
       return result;
     };
   }
+
   return wrapped;
 }
 
@@ -35,6 +38,7 @@ function describe(state, words) {
   if (state.error) return `Stopped: ${state.error}`;
   if (state.halted) return "Halted";
   if (words[state.pc - ORIGIN] === SELF_LOOP) return "Looping at END";
+
   return "Ready";
 }
 
@@ -51,6 +55,7 @@ function render(emulator) {
   document.getElementById("memory").textContent = words
     .map((w, i) => `${ORIGIN + i === state.pc ? ">" : " "} ${hex(ORIGIN + i)}  ${hex(w)}`)
     .join("\n");
+
   return state;
 }
 
@@ -64,6 +69,7 @@ function setup(emulator) {
   let lastFrame = 0;
 
   const applyClock = () => emulator.setClock(Number(clock.value));
+
   const setRunning = (value) => {
     running = value;
     startButton.textContent = running ? "Pause" : "Start";
@@ -71,12 +77,14 @@ function setup(emulator) {
 
   function frame(now) {
     if (!running) return;
+
     if (Number(clock.value) === 0) {
       emulator.run(UNLIMITED_STEPS_PER_FRAME);
     } else {
       emulator.advance(now - lastFrame);
     }
     lastFrame = now;
+
     if (render(emulator).halted) setRunning(false);
     else requestAnimationFrame(frame);
   }
@@ -88,6 +96,7 @@ function setup(emulator) {
       requestAnimationFrame(frame);
     }
   });
+
   clock.addEventListener("change", () => {
     applyClock();
     render(emulator);
@@ -98,6 +107,7 @@ function setup(emulator) {
     run: () => emulator.run(100),
     reset: () => emulator.reset(),
   };
+
   for (const [id, action] of Object.entries(actions)) {
     document.getElementById(id).addEventListener("click", () => {
       action();
