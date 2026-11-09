@@ -7,100 +7,72 @@ const DEMO_PROGRAM = [
 ];
 const SELF_LOOP = 0x0fff;
 const FLAGS = [[4, "N"], [2, "Z"], [1, "P"]];
-const UNLIMITED_STEPS_PER_FRAME = 100000;
-
-async function loadEmulator() {
-  const go = new Go();
-  const { instance } = await WebAssembly.instantiateStreaming(fetch("main.wasm"), go.importObject);
-  go.run(instance);
-
-  return wrapErrors(globalThis.emulator);
-}
-
-// The Go side returns Error values instead of throwing, so rethrow them here.
-function wrapErrors(raw) {
-  const wrapped = {};
-  for (const [name, fn] of Object.entries(raw)) {
-    wrapped[name] = (...args) => {
-      const result = fn(...args);
-      if (result instanceof Error) throw result;
-
-      return result;
-    };
-  }
-
-  return wrapped;
-}
 
 const hex = (n) => "x" + n.toString(16).toUpperCase().padStart(4, "0");
 
-function describe(state, words) {
+function describe(snapshot) {
+  const { state, memory, memoryStart } = snapshot;
+
   if (state.error) return `Stopped: ${state.error}`;
   if (state.halted) return "Halted";
-  if (words[state.pc - ORIGIN] === SELF_LOOP) return "Looping at END";
+  if (memory[state.pc - memoryStart] === SELF_LOOP) return "Looping at END";
+  if (snapshot.running) return "Running";
 
   return "Ready";
 }
 
-function render(emulator) {
-  const state = JSON.parse(emulator.state());
-  const words = JSON.parse(emulator.memory(ORIGIN, DEMO_PROGRAM.length));
+function render(snapshot) {
+  const { state, memory, memoryStart } = snapshot;
   const flags = FLAGS.map(([bit, name]) => (state.status & bit ? name : "-")).join("");
   const regs = state.regs.map((v, i) => `R${i} ${hex(v)}  ${String(v).padStart(5)}`);
 
   document.getElementById("status").textContent =
-    `${describe(state, words)} · ${state.steps} instructions · ${state.cycles} cycles`;
+    `${describe(snapshot)} · ${state.steps} instructions · ${state.cycles} cycles`;
+
   document.getElementById("registers").textContent =
     [...regs, `PC ${hex(state.pc)}`, `NZP ${flags}`].join("\n");
-  document.getElementById("memory").textContent = words
-    .map((w, i) => `${ORIGIN + i === state.pc ? ">" : " "} ${hex(ORIGIN + i)}  ${hex(w)}`)
+
+  document.getElementById("memory").textContent = memory
+    .map((w, i) => `${memoryStart + i === state.pc ? ">" : " "} ${hex(memoryStart + i)}  ${hex(w)}`)
     .join("\n");
 
-  return state;
+  document.getElementById("start").textContent = snapshot.running ? "Pause" : "Start";
 }
 
-function setup(emulator) {
-  document.getElementById("version").textContent = emulator.version();
-  emulator.load(ORIGIN, DEMO_PROGRAM);
+function showError(err) {
+  document.getElementById("error").textContent = String(err.message ?? err);
+}
+
+async function setup(emulator) {
+  document.getElementById("version").textContent = emulator.version;
 
   const clock = document.getElementById("clock");
-  const startButton = document.getElementById("start");
-  let running = false;
-  let lastFrame = 0;
+  let latest = null;
+  let framePending = false;
 
-  const applyClock = () => emulator.setClock(Number(clock.value));
+  // Snapshots can arrive faster than the screen refreshes, so only the newest one is drawn.
+  emulator.onState((snapshot) => {
+    latest = snapshot;
+    if (framePending) return;
 
-  const setRunning = (value) => {
-    running = value;
-    startButton.textContent = running ? "Pause" : "Start";
+    framePending = true;
+    requestAnimationFrame(() => {
+      framePending = false;
+      render(latest);
+    });
+  });
+
+  const command = (action) => () => {
+    showError("");
+    action().catch(showError);
   };
 
-  function frame(now) {
-    if (!running) return;
+  document.getElementById("start").addEventListener(
+    "click",
+    command(() => (latest?.running ? emulator.pause() : emulator.start())),
+  );
 
-    if (Number(clock.value) === 0) {
-      emulator.run(UNLIMITED_STEPS_PER_FRAME);
-    } else {
-      emulator.advance(now - lastFrame);
-    }
-    lastFrame = now;
-
-    if (render(emulator).halted) setRunning(false);
-    else requestAnimationFrame(frame);
-  }
-
-  startButton.addEventListener("click", () => {
-    setRunning(!running);
-    if (running) {
-      lastFrame = performance.now();
-      requestAnimationFrame(frame);
-    }
-  });
-
-  clock.addEventListener("change", () => {
-    applyClock();
-    render(emulator);
-  });
+  clock.addEventListener("change", command(() => emulator.setClock(Number(clock.value))));
 
   const actions = {
     step: () => emulator.step(),
@@ -109,18 +81,16 @@ function setup(emulator) {
   };
 
   for (const [id, action] of Object.entries(actions)) {
-    document.getElementById(id).addEventListener("click", () => {
-      action();
-      render(emulator);
-    });
+    document.getElementById(id).addEventListener("click", command(action));
   }
 
-  applyClock();
-  render(emulator);
+  await emulator.load(ORIGIN, DEMO_PROGRAM);
+  await emulator.watch(ORIGIN, DEMO_PROGRAM.length);
+  await emulator.setClock(Number(clock.value));
 }
 
-loadEmulator()
+createEmulator()
   .then(setup)
   .catch((err) => {
-    document.getElementById("version").textContent = `failed to load: ${err}`;
+    document.getElementById("version").textContent = `failed to load: ${err.message ?? err}`;
   });

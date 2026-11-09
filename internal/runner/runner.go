@@ -1,0 +1,189 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/dmytro-mar/project-competition/internal/machine"
+)
+
+const (
+	// TickInterval is the idle gap between slices, the only time the worker receives messages:
+	// short enough that a pause or keypress takes effect within a few milliseconds.
+	TickInterval = 4 * time.Millisecond
+
+	// PublishInterval matches a 60 Hz display; publishing every tick would flood the page.
+	PublishInterval = 16 * time.Millisecond
+
+	// UnlimitedSlice bounds how long an unlimited-speed slice may run before commands get a turn.
+	UnlimitedSlice = 12 * time.Millisecond
+
+	// Reading the time calls into JS, so the slice deadline is checked once per batch, not per step.
+	unlimitedBatch = 1000
+
+	MaxClockHz = 1_000_000_000
+	MaxWatch   = 1 << 16
+	queueSize  = 64
+)
+
+var ErrBusy = errors.New("command queue is full")
+
+type Snapshot struct {
+	State       machine.State `json:"state"`
+	Running     bool          `json:"running"`
+	MemoryStart uint32        `json:"memoryStart"`
+	Memory      []uint32      `json:"memory"`
+}
+
+// ObjectLoader is injected so the runner can load object files without depending on any ISA package.
+type ObjectLoader func(m *machine.Machine, data []byte) error
+
+type Runner struct {
+	m          *machine.Machine
+	loadObject ObjectLoader
+	now        func() time.Time
+	publish    func(Snapshot)
+	requests   chan request
+
+	running     bool
+	lastTick    time.Time
+	lastPublish time.Time
+	changed     bool
+
+	watchStart uint32
+	watchCount int
+}
+
+type request struct {
+	cmd  Command
+	done func(error)
+}
+
+func New(m *machine.Machine, loadObject ObjectLoader, publish func(Snapshot)) *Runner {
+	return &Runner{
+		m:          m,
+		loadObject: loadObject,
+		now:        time.Now,
+		publish:    publish,
+		requests:   make(chan request, queueSize),
+	}
+}
+
+// Submit never blocks: it is called from JS event handlers, and blocking there would stall
+// the event loop that the runner itself needs to make progress.
+func (r *Runner) Submit(cmd Command, done func(error)) error {
+	select {
+	case r.requests <- request{cmd: cmd, done: done}:
+		return nil
+	default:
+		return ErrBusy
+	}
+}
+
+// Loop is the only place the machine is touched once it starts, so commands and slices never
+// interleave. The timer is restarted only after a slice finishes: under js/wasm the browser can
+// deliver messages only while every goroutine is blocked, so each slice must be followed by a
+// real idle gap, or a pause would never arrive while the machine runs at unlimited speed.
+func (r *Runner) Loop(ctx context.Context, interval time.Duration) {
+	timer := time.NewTimer(interval)
+	defer timer.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case req := <-r.requests:
+			req.done(r.Do(req.cmd))
+		case <-timer.C:
+			r.Tick(r.now())
+			timer.Reset(interval)
+		}
+	}
+}
+
+func (r *Runner) Do(cmd Command) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("internal error: %v", p)
+		}
+
+		r.publish(r.Snapshot())
+		r.changed = false
+	}()
+
+	return r.apply(cmd)
+}
+
+func (r *Runner) Tick(now time.Time) {
+	defer func() {
+		if p := recover(); p != nil {
+			r.m.Err = fmt.Errorf("internal error: %v", p)
+			r.m.Halt()
+		}
+
+		r.afterTick(now)
+	}()
+
+	if !r.running {
+		return
+	}
+
+	// The first tick after start only sets the reference point, so time spent paused is never replayed.
+	if r.lastTick.IsZero() {
+		r.lastTick = now
+		return
+	}
+
+	elapsed := now.Sub(r.lastTick)
+	r.lastTick = now
+
+	if r.m.ClockHz == 0 {
+		r.runUnlimited()
+	} else {
+		_, _ = r.m.Advance(elapsed)
+	}
+
+	r.changed = true
+}
+
+func (r *Runner) runUnlimited() {
+	start := r.now()
+	for !r.m.Halted && r.now().Sub(start) < UnlimitedSlice {
+		_, _ = r.m.Run(unlimitedBatch)
+	}
+}
+
+func (r *Runner) afterTick(now time.Time) {
+	if r.running && r.m.Halted {
+		r.setRunning(false)
+		r.publishNow(now)
+
+		return
+	}
+
+	if r.changed && now.Sub(r.lastPublish) >= PublishInterval {
+		r.publishNow(now)
+	}
+}
+
+func (r *Runner) setRunning(running bool) {
+	r.running = running
+	r.lastTick = time.Time{}
+}
+
+func (r *Runner) publishNow(now time.Time) {
+	r.publish(r.Snapshot())
+	r.lastPublish = now
+	r.changed = false
+}
+
+func (r *Runner) Snapshot() Snapshot {
+	return Snapshot{
+		State:       r.m.State(),
+		Running:     r.running,
+		MemoryStart: r.watchStart,
+		Memory:      r.m.ReadRange(r.watchStart, r.watchCount),
+	}
+}
