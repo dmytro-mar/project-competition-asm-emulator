@@ -6,6 +6,12 @@ type Memory interface {
 	Write(addr, value uint32)
 }
 
+// RAMWriter is implemented by memories that put devices in front of RAM. Loading a program
+// uses it so that words landing on a device address are stored instead of printing or halting.
+type RAMWriter interface {
+	WriteRAM(addr, value uint32)
+}
+
 type Memory16 struct {
 	words []uint16
 }

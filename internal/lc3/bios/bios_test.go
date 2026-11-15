@@ -152,8 +152,9 @@ KEY     .BLKW 1
 		t.Fatal(err)
 	}
 
-	if m.Halted || m.PC >= lc3.ResetPC {
-		t.Fatalf("halted=%v PC=x%04X, want waiting inside the OS", m.Halted, m.PC)
+	if m.Halted || m.PC >= lc3.ResetPC || !m.Console.Waiting() || m.Steps > 10 {
+		t.Fatalf("halted=%v PC=x%04X waiting=%v steps=%d; want to idle inside the OS within a few steps",
+			m.Halted, m.PC, m.Console.Waiting(), m.Steps)
 	}
 
 	typeKeys(t, m, "z")
@@ -161,6 +162,22 @@ KEY     .BLKW 1
 
 	if key := m.Memory.Read(prog.Symbols["KEY"]); key != 'z' {
 		t.Fatalf("KEY = x%04X, want 'z'", key)
+	}
+}
+
+// A game loop checks the keyboard once per frame and draws in between, so it must keep running.
+func TestPollingBetweenWritesKeepsRunning(t *testing.T) {
+	m, _ := boot(t, `.ORIG x3000
+LOOP    LDI  R0, A_KBSR
+        ADD  R1, R1, #1
+        ST   R1, FRAME
+        BRnzp LOOP
+A_KBSR  .FILL xFE00
+FRAME   .BLKW 1
+.END`)
+
+	if n, err := m.Run(1000); err != nil || n != 1000 || m.Console.Waiting() {
+		t.Fatalf("ran %d steps, waiting=%v, err=%v; want 1000 steps without waiting", n, m.Console.Waiting(), err)
 	}
 }
 

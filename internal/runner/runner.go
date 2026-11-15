@@ -140,6 +140,7 @@ func (r *Runner) Tick(now time.Time) {
 
 	elapsed := now.Sub(r.lastTick)
 	r.lastTick = now
+	steps := r.m.Steps
 
 	if r.m.ClockHz == 0 {
 		r.runUnlimited()
@@ -147,12 +148,15 @@ func (r *Runner) Tick(now time.Time) {
 		_, _ = r.m.Advance(elapsed)
 	}
 
-	r.changed = true
+	// A machine waiting for a key does not step, and republishing its unchanged state would only load the page.
+	if r.m.Steps != steps {
+		r.changed = true
+	}
 }
 
 func (r *Runner) runUnlimited() {
 	start := r.now()
-	for !r.m.Halted && r.now().Sub(start) < UnlimitedSlice {
+	for !r.m.Halted && !r.m.Console.Waiting() && r.now().Sub(start) < UnlimitedSlice {
 		_, _ = r.m.Run(unlimitedBatch)
 	}
 }

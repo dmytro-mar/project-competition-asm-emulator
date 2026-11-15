@@ -19,6 +19,11 @@ const (
 type bus struct {
 	ram *machine.Memory16
 	m   *machine.Machine
+
+	// polled is set by a keyboard check that found no key and cleared by any write. A second
+	// empty check with nothing written in between means the program is only spinning on the
+	// keyboard, unlike a game loop that checks once per frame and draws in between.
+	polled bool
 }
 
 func (b *bus) Size() int {
@@ -29,8 +34,15 @@ func (b *bus) Read(addr uint32) uint32 {
 	switch addr {
 	case KBSR:
 		if b.m.Console.KeyReady() {
+			b.polled = false
 			return statusReady
 		}
+
+		if b.polled {
+			b.m.Console.Wait()
+		}
+
+		b.polled = true
 
 		return 0
 	case KBDR:
@@ -48,7 +60,13 @@ func (b *bus) Read(addr uint32) uint32 {
 	}
 }
 
+func (b *bus) WriteRAM(addr, value uint32) {
+	b.ram.Write(addr, value)
+}
+
 func (b *bus) Write(addr, value uint32) {
+	b.polled = false
+
 	switch addr {
 	case DDR:
 		b.m.Console.Print(byte(value))

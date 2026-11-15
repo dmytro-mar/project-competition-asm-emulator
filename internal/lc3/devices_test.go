@@ -104,6 +104,22 @@ func TestDeviceWritesDoNotReachRAM(t *testing.T) {
 	}
 }
 
+func TestLoadingOverDevicesDoesNotTriggerThem(t *testing.T) {
+	m := lc3.New()
+
+	if err := m.Load(lc3.DDR, []uint32{'x'}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := m.Load(lc3.MCR, []uint32{0}); err != nil {
+		t.Fatal(err)
+	}
+
+	if m.Halted || m.Console.TakeOutput() != "" {
+		t.Fatalf("halted=%v after loading over MCR and DDR, want no device effect", m.Halted)
+	}
+}
+
 func TestAddressesNextToDevicesAreRAM(t *testing.T) {
 	m := lc3.New()
 	m.Regs[1] = 0x1234

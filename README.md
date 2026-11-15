@@ -115,3 +115,5 @@ The routines reach the hardware through memory-mapped registers:
 | xC000–xFDFF | video memory | 128×124 pixels, row by row; drawing it on screen comes with the canvas |
 
 Keys typed on the page go to a queue in the machine's console; printed text is sent with the next snapshot. Reset clears both.
+
+A program waiting for a key spins on KBSR, as on real hardware. When the keyboard is checked twice with no key and nothing written in between, the machine stops stepping until a key is typed (the snapshot's `waiting` flag), so a waiting program costs no CPU. A loop that checks the keyboard but also writes memory, like a game drawing frames, keeps running. Loading a program writes straight to RAM, so words that land on a device address never print or halt.

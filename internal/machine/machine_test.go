@@ -168,6 +168,7 @@ func TestStateJSON(t *testing.T) {
 		"regs":    []any{0.0, 0.0, 0.0, 9.0},
 		"status":  0.0,
 		"halted":  true,
+		"waiting": false,
 		"error":   "illegal instruction 0xF000",
 		"steps":   2.0,
 		"cycles":  2.0,

@@ -76,8 +76,13 @@ func (m *Machine) Load(origin uint32, words []uint32) error {
 		return fmt.Errorf("program of %d words at 0x%X does not fit in %d words of memory", len(words), origin, m.Memory.Size())
 	}
 
+	write := m.Memory.Write
+	if ram, ok := m.Memory.(RAMWriter); ok {
+		write = ram.WriteRAM
+	}
+
 	for i, w := range words {
-		m.Memory.Write(origin+uint32(i), w)
+		write(origin+uint32(i), w)
 	}
 
 	return nil
@@ -107,7 +112,7 @@ func (m *Machine) Step() error {
 // Run is bounded so a looping program cannot freeze the browser tab; callers resume with another Run.
 func (m *Machine) Run(maxSteps int) (int, error) {
 	n := 0
-	for n < maxSteps && !m.Halted {
+	for n < maxSteps && !m.Halted && !m.Console.Waiting() {
 		if err := m.Step(); err != nil {
 			return n, err
 		}

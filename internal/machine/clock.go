@@ -14,7 +14,9 @@ func (m *Machine) cost(word uint32) uint64 {
 // so fractions of a cycle carry over between calls, and a multi-cycle instruction that overshoots
 // leaves a debt that the next call pays off.
 func (m *Machine) Advance(elapsed time.Duration) (uint64, error) {
-	if m.ClockHz == 0 || m.Halted {
+	// Credit is dropped while waiting for a key, so the time spent waiting is not replayed as a burst.
+	if m.ClockHz == 0 || m.Halted || m.Console.Waiting() {
+		m.credit = 0
 		return 0, nil
 	}
 
@@ -27,7 +29,7 @@ func (m *Machine) Advance(elapsed time.Duration) (uint64, error) {
 		err := m.Step()
 		m.credit -= int64(m.Cycles-before) * int64(time.Second)
 
-		if err != nil || m.Halted {
+		if err != nil || m.Halted || m.Console.Waiting() {
 			m.credit = 0
 			return m.Cycles - start, err
 		}

@@ -34,6 +34,10 @@ func (CPU) RegisterCount() int { return 8 }
 func (CPU) Reset(m *machine.Machine) {
 	m.PC = ResetPC
 	m.Status = FlagZ
+
+	if b, ok := m.Memory.(*bus); ok {
+		b.polled = false
+	}
 }
 
 func (CPU) Fetch(m *machine.Machine) uint32 {

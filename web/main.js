@@ -15,6 +15,7 @@ function describe(snapshot) {
   if (state.error) return `Stopped: ${state.error}`;
   if (state.halted) return "Halted";
   if (memory[state.pc - memoryStart] === SELF_LOOP) return "Looping at END";
+  if (snapshot.running && state.waiting) return "Waiting for a key";
   if (snapshot.running && state.pc < USER_START) return "Running (in an OS routine)";
   if (snapshot.running) return "Running";
 

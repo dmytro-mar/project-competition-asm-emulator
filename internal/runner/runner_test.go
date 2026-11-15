@@ -280,6 +280,34 @@ func TestOutputIsPublishedOnce(t *testing.T) {
 	}
 }
 
+func TestWaitingForKeyIdlesUntilInput(t *testing.T) {
+	h := newHarness(t, mt.Key(), mt.Halt())
+	h.do(runner.SetClock{Hz: 0})
+	h.do(runner.Start{})
+	h.tick(0)
+	h.tick(runner.TickInterval)
+
+	if s := h.last(); !s.State.Waiting || s.State.Steps != 1 {
+		t.Fatalf("waiting=%v steps=%d, want waiting after 1 step", s.State.Waiting, s.State.Steps)
+	}
+
+	published := len(h.snapshots)
+	for range 10 {
+		h.tick(runner.TickInterval)
+	}
+
+	if len(h.snapshots) != published || h.m.Steps != 1 {
+		t.Fatalf("idle machine stepped to %d and published %d snapshots, want neither", h.m.Steps, len(h.snapshots)-published)
+	}
+
+	h.do(runner.Input{Text: "k"})
+	h.tick(runner.TickInterval)
+
+	if s := h.last(); !s.State.Halted || s.Running {
+		t.Fatalf("halted=%v running=%v after a key, want halted and stopped", s.State.Halted, s.Running)
+	}
+}
+
 func TestLoadObjectUsesInjectedLoader(t *testing.T) {
 	h := newHarness(t)
 	h.do(runner.LoadObject{Data: []byte{7, 9}})

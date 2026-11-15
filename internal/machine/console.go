@@ -13,8 +13,9 @@ const (
 
 // Console is the character I/O shared by every ISA; each ISA maps it to its own device registers.
 type Console struct {
-	input  []byte
-	output []byte
+	input   []byte
+	output  []byte
+	waiting bool
 }
 
 func (c *Console) Type(text string) error {
@@ -23,8 +24,21 @@ func (c *Console) Type(text string) error {
 	}
 
 	c.input = append(c.input, text...)
+	if len(text) > 0 {
+		c.waiting = false
+	}
 
 	return nil
+}
+
+// Wait is called by the ISA when it sees the program busy-waiting for a key that has not
+// arrived; the machine stops stepping until one is typed instead of spinning a CPU core.
+func (c *Console) Wait() {
+	c.waiting = true
+}
+
+func (c *Console) Waiting() bool {
+	return c.waiting
 }
 
 func (c *Console) KeyReady() bool {
@@ -61,4 +75,5 @@ func (c *Console) TakeOutput() string {
 func (c *Console) Reset() {
 	c.input = nil
 	c.output = nil
+	c.waiting = false
 }
