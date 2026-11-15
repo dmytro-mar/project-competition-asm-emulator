@@ -23,6 +23,9 @@ const (
 	// Reading the time calls into JS, so the slice deadline is checked once per batch, not per step.
 	unlimitedBatch = 1000
 
+	// Watched ranges wrap around the end of the address space, as ReadRange does.
+	addressMask = 0xFFFF
+
 	MaxClockHz = 1_000_000_000
 	MaxWatch   = 1 << 16
 	queueSize  = 64
@@ -35,19 +38,25 @@ type Snapshot struct {
 	Running     bool          `json:"running"`
 	MemoryStart uint32        `json:"memoryStart"`
 	Memory      []uint32      `json:"memory"`
+	Disassembly []string      `json:"disassembly,omitempty"`
 	Output      string        `json:"output"`
 }
 
-// ObjectLoader is injected so the runner can load object files without depending on any ISA package.
-// It returns the origin, where the loaded program starts.
-type ObjectLoader func(m *machine.Machine, data []byte) (uint32, error)
+// Hooks are the ISA-specific parts the runner needs, injected so it depends on no ISA package.
+type Hooks struct {
+	// LoadObject loads an object file and returns its origin, where the program starts.
+	LoadObject func(m *machine.Machine, data []byte) (uint32, error)
+
+	// Disassemble, when set, describes each watched memory word in snapshots.
+	Disassemble func(addr, word uint32) string
+}
 
 type Runner struct {
-	m          *machine.Machine
-	loadObject ObjectLoader
-	now        func() time.Time
-	publish    func(Snapshot)
-	requests   chan request
+	m        *machine.Machine
+	hooks    Hooks
+	now      func() time.Time
+	publish  func(Snapshot)
+	requests chan request
 
 	running     bool
 	lastTick    time.Time
@@ -63,13 +72,13 @@ type request struct {
 	done func(error)
 }
 
-func New(m *machine.Machine, loadObject ObjectLoader, publish func(Snapshot)) *Runner {
+func New(m *machine.Machine, hooks Hooks, publish func(Snapshot)) *Runner {
 	return &Runner{
-		m:          m,
-		loadObject: loadObject,
-		now:        time.Now,
-		publish:    publish,
-		requests:   make(chan request, queueSize),
+		m:        m,
+		hooks:    hooks,
+		now:      time.Now,
+		publish:  publish,
+		requests: make(chan request, queueSize),
 	}
 }
 
@@ -194,10 +203,19 @@ func (r *Runner) emit() {
 }
 
 func (r *Runner) Snapshot() Snapshot {
-	return Snapshot{
+	s := Snapshot{
 		State:       r.m.State(),
 		Running:     r.running,
 		MemoryStart: r.watchStart,
 		Memory:      r.m.ReadRange(r.watchStart, r.watchCount),
 	}
+
+	if r.hooks.Disassemble != nil {
+		s.Disassembly = make([]string, len(s.Memory))
+		for i, w := range s.Memory {
+			s.Disassembly[i] = r.hooks.Disassemble((r.watchStart+uint32(i))&addressMask, w)
+		}
+	}
+
+	return s
 }

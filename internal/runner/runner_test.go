@@ -3,6 +3,8 @@ package runner_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -26,7 +28,8 @@ func newHarness(t *testing.T, program ...uint32) *harness {
 
 	h := &harness{t: t, now: epoch}
 	h.m = machine.New(mt.Toy{}, machine.NewMemory16(0x100))
-	h.r = runner.New(h.m, loadWords, func(s runner.Snapshot) {
+	hooks := runner.Hooks{LoadObject: loadWords, Disassemble: describe}
+	h.r = runner.New(h.m, hooks, func(s runner.Snapshot) {
 		h.snapshots = append(h.snapshots, s)
 	})
 
@@ -70,6 +73,10 @@ func loadWords(m *machine.Machine, data []byte) (uint32, error) {
 	}
 
 	return 2, m.Load(0, words)
+}
+
+func describe(addr, word uint32) string {
+	return fmt.Sprintf("%X:%X", addr, word)
 }
 
 func loop() []uint32 {
@@ -226,6 +233,10 @@ func TestWatchIncludesMemoryRange(t *testing.T) {
 	s := h.last()
 	if s.MemoryStart != 1 || len(s.Memory) != 2 || s.Memory[0] != mt.Halt() {
 		t.Fatalf("got start=%d memory=%v, want 2 words from 1", s.MemoryStart, s.Memory)
+	}
+
+	if want := []string{"1:0", "2:0"}; !reflect.DeepEqual(s.Disassembly, want) {
+		t.Fatalf("disassembly = %q, want %q", s.Disassembly, want)
 	}
 }
 

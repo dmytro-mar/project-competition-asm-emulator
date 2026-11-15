@@ -12,10 +12,11 @@ import (
 	"github.com/dmytro-mar/project-competition/internal/lc3"
 	"github.com/dmytro-mar/project-competition/internal/lc3/asm"
 	"github.com/dmytro-mar/project-competition/internal/lc3/bios"
+	"github.com/dmytro-mar/project-competition/internal/lc3/disasm"
 	"github.com/dmytro-mar/project-competition/internal/runner"
 )
 
-const version = "0.6.1"
+const version = "0.7.0"
 
 func main() {
 	m := lc3.New()
@@ -24,7 +25,7 @@ func main() {
 		return
 	}
 
-	r := runner.New(m, lc3.LoadObject, publish)
+	r := runner.New(m, runner.Hooks{LoadObject: lc3.LoadObject, Disassemble: disasm.Instruction}, publish)
 
 	go r.Loop(context.Background(), runner.TickInterval)
 
@@ -60,6 +61,11 @@ func handle(r *runner.Runner, msg js.Value) {
 	cmd, result, err := decode(msg)
 	if err != nil {
 		reply(id, err)
+		return
+	}
+
+	if cmd == nil {
+		replyResult(id, result)
 		return
 	}
 

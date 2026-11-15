@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/dmytro-mar/project-competition/internal/machine"
@@ -54,7 +55,11 @@ func (r *Runner) apply(cmd Command) error {
 		r.m.StartAt(c.Origin)
 
 	case LoadObject:
-		origin, err := r.loadObject(r.m, c.Data)
+		if r.hooks.LoadObject == nil {
+			return errors.New("this machine cannot load object files")
+		}
+
+		origin, err := r.hooks.LoadObject(r.m, c.Data)
 		if err != nil {
 			return err
 		}

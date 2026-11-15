@@ -23,7 +23,7 @@ function describe(snapshot) {
 }
 
 function render(snapshot) {
-  const { state, memory, memoryStart } = snapshot;
+  const { state, memory, memoryStart, disassembly = [] } = snapshot;
   const flags = FLAGS.map(([bit, name]) => (state.status & bit ? name : "-")).join("");
   const regs = state.regs.map((v, i) => `R${i} ${hex(v)}  ${String(v).padStart(5)}`);
 
@@ -34,7 +34,7 @@ function render(snapshot) {
     [...regs, `PC ${hex(state.pc)}`, `NZP ${flags}`].join("\n");
 
   document.getElementById("memory").textContent = memory
-    .map((w, i) => `${memoryStart + i === state.pc ? ">" : " "} ${hex(memoryStart + i)}  ${hex(w)}`)
+    .map((w, i) => `${memoryStart + i === state.pc ? ">" : " "} ${hex(memoryStart + i)}  ${hex(w)}  ${disassembly[i] ?? ""}`)
     .join("\n");
 
   document.getElementById("start").textContent = snapshot.running ? "Pause" : "Start";
@@ -58,6 +58,7 @@ async function setup(emulator) {
 
   const clock = document.getElementById("clock");
   const source = document.getElementById("source");
+  const sample = document.getElementById("sample");
   let latest = null;
   let framePending = false;
 
@@ -127,6 +128,22 @@ async function setup(emulator) {
     event.preventDefault();
     command(() => emulator.input("\n"))();
   });
+
+  const samples = await emulator.samples();
+
+  for (const { name, title } of samples) {
+    sample.add(new Option(title, name));
+  }
+
+  sample.addEventListener(
+    "change",
+    command(() => {
+      source.value = samples.find((s) => s.name === sample.value).source;
+      return assemble();
+    }),
+  );
+
+  source.value = samples[0].source;
 
   await emulator.setClock(Number(clock.value));
   await assemble();

@@ -9,23 +9,12 @@
   <h1>ASM Simulator</h1>
   <p>Emulator version: <span id="version">loading…</span></p>
   <h2>Program</h2>
-  <p>LC-3 assembly. Edit it, then assemble and load it into memory.</p>
-  <textarea id="source" rows="16" spellcheck="false" style="width: 100%; max-width: 48ch; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace">; Greets you, then echoes keys until you press Enter.
-        .ORIG x3000
-        LEA   R0, HELLO
-        PUTS
-LOOP    GETC
-        OUT
-        LD    R1, NEG_NL
-        ADD   R1, R0, R1
-        BRnp  LOOP
-        LEA   R0, BYE
-        PUTS
-        HALT
-NEG_NL  .FILL #-10
-HELLO   .STRINGZ "Hello from LC-3! Type and press Enter.\n"
-BYE     .STRINGZ "Bye!"
-        .END</textarea>
+  <p>LC-3 assembly. Pick a sample or write your own, then assemble and load it into memory.</p>
+  <p>
+    <label for="sample">Sample</label>
+    <select id="sample"></select>
+  </p>
+  <textarea id="source" rows="16" spellcheck="false" style="width: 100%; max-width: 48ch; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace"></textarea>
   <p><button id="assemble" type="button">Assemble &amp; load</button> <span id="assembled"></span></p>
   <p>
     <label for="clock">Clock</label>

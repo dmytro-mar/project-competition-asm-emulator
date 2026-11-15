@@ -12,6 +12,7 @@ import (
 
 	"github.com/dmytro-mar/project-competition/internal/lc3"
 	"github.com/dmytro-mar/project-competition/internal/lc3/asm"
+	"github.com/dmytro-mar/project-competition/internal/lc3/samples"
 	"github.com/dmytro-mar/project-competition/internal/machine"
 	"github.com/dmytro-mar/project-competition/internal/runner"
 )
@@ -25,7 +26,8 @@ const (
 
 var errUnknownType = errors.New("unknown message type")
 
-// decode also returns what the reply should carry on success; only loadAsm has anything to report.
+// decode also returns what the reply should carry on success. A message that only asks for
+// data returns no command and is answered right away, without waiting for the runner.
 func decode(msg js.Value) (runner.Command, map[string]any, error) {
 	kind, err := stringField(msg, "type")
 	if err != nil {
@@ -37,9 +39,12 @@ func decode(msg js.Value) (runner.Command, map[string]any, error) {
 		result map[string]any
 	)
 
-	if kind == "loadAsm" {
+	switch kind {
+	case "loadAsm":
 		cmd, result, err = decodeAssembly(msg)
-	} else {
+	case "samples":
+		result, err = sampleList()
+	default:
 		cmd, err = decodeCommand(kind, msg)
 	}
 
@@ -116,6 +121,20 @@ func decodeAssembly(msg js.Value) (runner.Command, map[string]any, error) {
 	result := map[string]any{"origin": prog.Origin, "length": len(prog.Words), "symbols": symbols}
 
 	return runner.Load{Origin: prog.Origin, Words: prog.Words}, result, nil
+}
+
+func sampleList() (map[string]any, error) {
+	all, err := samples.All()
+	if err != nil {
+		return nil, err
+	}
+
+	list := make([]any, len(all))
+	for i, s := range all {
+		list[i] = map[string]any{"name": s.Name, "title": s.Title, "source": s.Source}
+	}
+
+	return map[string]any{"samples": list}, nil
 }
 
 func decodeLoadObject(msg js.Value) (runner.Command, error) {

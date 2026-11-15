@@ -51,7 +51,8 @@ web/main.js  ── uses ──►  web/emulator.js  ◄── postMessage ─�
 - `internal/machine` is the ISA-agnostic core (registers, memory, stepping, clock); `internal/lc3` implements the LC-3 on top of it, executing each instruction word directly from its opcode bits.
 - `internal/lc3/asm` is the LC-3 assembler (see below).
 - `internal/lc3/bios` is the in-game OS, written in LC-3 assembly (see below).
-- `internal/runner` owns the machine on a single goroutine. It applies queued commands and runs the CPU in short slices (clock-limited via `Advance`, or about 12 ms at unlimited speed), with a 4 ms idle gap after each slice so the worker can receive messages. It publishes a snapshot (state plus a watched memory range) after every command and at most every 16 ms while running.
+- `internal/lc3/disasm` turns machine code back into assembly, and `internal/lc3/samples` holds the example programs (see below).
+- `internal/runner` owns the machine on a single goroutine. It applies queued commands and runs the CPU in short slices (clock-limited via `Advance`, or about 12 ms at unlimited speed), with a 4 ms idle gap after each slice so the worker can receive messages. The ISA-specific parts it needs (loading object files, disassembling memory) are injected as `Hooks`. It publishes a snapshot (state plus a watched memory range and its disassembly) after every command and at most every 16 ms while running.
 - `cmd/wasm` is the only code that touches `syscall/js`. It rejects malformed messages with an error reply instead of panicking, so a bad call can never kill the emulator.
 
 ### Messages
@@ -66,6 +67,7 @@ web/main.js  ── uses ──►  web/emulator.js  ◄── postMessage ─�
 | `setClock` | `hz` (0 means unlimited) |
 | `watch` | `start`, `count`: memory range included in snapshots |
 | `input` | `text`: ASCII keys for the keyboard queue |
+| `samples` | — ; replies with `result: {samples: [{name, title, source}]}` |
 
 Every page message carries an `id`. The worker answers with `{type: "reply", id, result?}` or `{type: "reply", id, error}`; assembly failures also carry `errors: [{line, message}]`. It sends `{type: "state", snapshot}` with a JSON snapshot (its `output` holds only the text printed since the previous snapshot), `{type: "ready", version}` once it has started, and `{type: "fatal", error}` if it cannot start or stops.
 
@@ -117,3 +119,25 @@ The routines reach the hardware through memory-mapped registers:
 Keys typed on the page go to a queue in the machine's console; printed text is sent with the next snapshot. Reset clears both.
 
 A program waiting for a key spins on KBSR, as on real hardware. When the keyboard is checked twice with no key and nothing written in between, the machine stops stepping until a key is typed (the snapshot's `waiting` flag), so a waiting program costs no CPU. A loop that checks the keyboard but also writes memory, like a game drawing frames, keeps running. Loading a program writes straight to RAM, so words that land on a device address never print or halt.
+
+## Disassembler
+
+`internal/lc3/disasm` has two views of the same decoding:
+
+- `Instruction(addr, word)` is for the debugger: one word as text, with PC-relative operands shown as the address they reach (`BRnzp x3005`). Snapshots carry one line per watched word.
+- `Source(origin, words, symbols)` writes a whole program as assembly. Branch, load and store targets inside the program get labels (the symbol name when known, else `L3005`), and targets outside it stay numeric offsets.
+
+Code and data cannot be told apart from the words alone, so every word is written as the instruction it encodes, or as `.FILL` when no instruction does (the reserved opcode, `RTI`, `BR` without condition flags, and words with bits set in fields that must be zero). The guarantee is that assembling the output gives back exactly the same words; `FuzzSourceRoundTrip` checks it on random words.
+
+## Sample programs
+
+`internal/lc3/samples` embeds the example programs offered in the page's Sample picker. Each one is also a test: it must run to `HALT` with its expected output (and pixels, for the drawing) and survive a trip through the disassembler.
+
+| Sample | Shows |
+|---|---|
+| Hello world | `PUTS` |
+| Echo keys | `GETC` and `OUT` in a loop until Enter |
+| Countdown loop | a counting loop and printing digits |
+| Array sum | walking an array, printing a number in decimal |
+| Factorial with subroutines | `JSR`/`RET`, saving R7 around nested calls and traps |
+| Drawing pixels | `DRAW_PIXEL`: the screen's outline and a diagonal |
