@@ -5,15 +5,17 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"syscall/js"
 
 	"github.com/dmytro-mar/project-competition/internal/lc3"
+	"github.com/dmytro-mar/project-competition/internal/lc3/asm"
 	"github.com/dmytro-mar/project-competition/internal/machine"
 	"github.com/dmytro-mar/project-competition/internal/runner"
 )
 
-const version = "0.4.0"
+const version = "0.5.0"
 
 func main() {
 	r := runner.New(lc3.New(), loadObject, publish)
@@ -49,7 +51,7 @@ func handle(r *runner.Runner, msg js.Value) {
 
 	id = msg.Get("id")
 
-	cmd, err := decode(msg)
+	cmd, result, err := decode(msg)
 	if err != nil {
 		reply(id, err)
 		return
@@ -59,10 +61,11 @@ func handle(r *runner.Runner, msg js.Value) {
 
 	err = r.Submit(cmd, func(err error) {
 		if err != nil {
-			err = fmt.Errorf("%s: %w", kind, err)
+			reply(id, fmt.Errorf("%s: %w", kind, err))
+			return
 		}
 
-		reply(id, err)
+		replyResult(id, result)
 	})
 	if err != nil {
 		reply(id, fmt.Errorf("%s: %w", kind, err))
@@ -74,10 +77,27 @@ func loadObject(m *machine.Machine, data []byte) error {
 	return err
 }
 
+// Assembly errors are also sent one by one, so an editor can mark each offending line.
 func reply(id js.Value, err error) {
+	msg := map[string]any{"type": "reply", "id": id, "error": err.Error()}
+
+	var errs asm.Errors
+	if errors.As(err, &errs) {
+		list := make([]any, len(errs))
+		for i, e := range errs {
+			list[i] = map[string]any{"line": e.Line, "message": e.Message}
+		}
+
+		msg["errors"] = list
+	}
+
+	post(msg)
+}
+
+func replyResult(id js.Value, result map[string]any) {
 	msg := map[string]any{"type": "reply", "id": id}
-	if err != nil {
-		msg["error"] = err.Error()
+	if result != nil {
+		msg["result"] = result
 	}
 
 	post(msg)

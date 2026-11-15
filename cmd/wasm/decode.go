@@ -10,25 +10,42 @@ import (
 	"syscall/js"
 
 	"github.com/dmytro-mar/project-competition/internal/lc3"
+	"github.com/dmytro-mar/project-competition/internal/lc3/asm"
 	"github.com/dmytro-mar/project-competition/internal/runner"
 )
 
-const maxWord = 0xFFFF
+const (
+	maxWord = 0xFFFF
+
+	// Far beyond any program that fits in 64K words, but stops a runaway paste from stalling the worker.
+	maxSource = 1 << 20
+)
 
 var errUnknownType = errors.New("unknown message type")
 
-func decode(msg js.Value) (runner.Command, error) {
+// decode also returns what the reply should carry on success; only loadAsm has anything to report.
+func decode(msg js.Value) (runner.Command, map[string]any, error) {
 	kind, err := stringField(msg, "type")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	cmd, err := decodeCommand(kind, msg)
+	var (
+		cmd    runner.Command
+		result map[string]any
+	)
+
+	if kind == "loadAsm" {
+		cmd, result, err = decodeAssembly(msg)
+	} else {
+		cmd, err = decodeCommand(kind, msg)
+	}
+
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", kind, err)
+		return nil, nil, fmt.Errorf("%s: %w", kind, err)
 	}
 
-	return cmd, nil
+	return cmd, result, nil
 }
 
 func decodeCommand(kind string, msg js.Value) (runner.Command, error) {
@@ -70,6 +87,31 @@ func decodeLoad(msg js.Value) (runner.Command, error) {
 	}
 
 	return runner.Load{Origin: uint32(origin), Words: words}, nil
+}
+
+func decodeAssembly(msg js.Value) (runner.Command, map[string]any, error) {
+	source, err := stringField(msg, "source")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if len(source) > maxSource {
+		return nil, nil, fmt.Errorf("source: %d bytes is above the %d byte limit", len(source), maxSource)
+	}
+
+	prog, err := asm.Assemble(source)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	symbols := make(map[string]any, len(prog.Symbols))
+	for name, addr := range prog.Symbols {
+		symbols[name] = addr
+	}
+
+	result := map[string]any{"origin": prog.Origin, "length": len(prog.Words), "symbols": symbols}
+
+	return runner.Load{Origin: prog.Origin, Words: prog.Words}, result, nil
 }
 
 func decodeLoadObject(msg js.Value) (runner.Command, error) {

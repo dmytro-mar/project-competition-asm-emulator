@@ -7,22 +7,31 @@ import (
 )
 
 const (
-	opBR   = 0x0
-	opADD  = 0x1
-	opLD   = 0x2
-	opST   = 0x3
-	opJSR  = 0x4
-	opAND  = 0x5
-	opLDR  = 0x6
-	opSTR  = 0x7
-	opRTI  = 0x8
-	opNOT  = 0x9
-	opLDI  = 0xA
-	opSTI  = 0xB
-	opJMP  = 0xC
-	opRES  = 0xD
-	opLEA  = 0xE
-	opTRAP = 0xF
+	OpBR   = 0x0
+	OpADD  = 0x1
+	OpLD   = 0x2
+	OpST   = 0x3
+	OpJSR  = 0x4
+	OpAND  = 0x5
+	OpLDR  = 0x6
+	OpSTR  = 0x7
+	OpRTI  = 0x8
+	OpNOT  = 0x9
+	OpLDI  = 0xA
+	OpSTI  = 0xB
+	OpJMP  = 0xC
+	OpRES  = 0xD
+	OpLEA  = 0xE
+	OpTRAP = 0xF
+)
+
+const (
+	TrapGETC  = 0x20
+	TrapOUT   = 0x21
+	TrapPUTS  = 0x22
+	TrapIN    = 0x23
+	TrapPUTSP = 0x24
+	TrapHALT  = 0x25
 )
 
 func (CPU) Execute(m *machine.Machine, word uint32) error {
@@ -32,30 +41,30 @@ func (CPU) Execute(m *machine.Machine, word uint32) error {
 	off6 := signExtend(bits(word, 5, 0), 6)
 
 	switch op := word >> 12; op {
-	case opADD, opAND:
+	case OpADD, OpAND:
 		b := signExtend(bits(word, 4, 0), 5)
 		if bits(word, 5, 5) == 0 {
 			b = m.Regs[bits(word, 2, 0)]
 		}
 
-		if op == opAND {
+		if op == OpAND {
 			setReg(m, dr, m.Regs[sr1]&b)
 		} else {
 			setReg(m, dr, m.Regs[sr1]+b)
 		}
 
-	case opNOT:
+	case OpNOT:
 		setReg(m, dr, ^m.Regs[sr1])
 
-	case opBR:
+	case OpBR:
 		if dr&m.Status != 0 {
 			m.PC = wrap(m.PC + off9)
 		}
 
-	case opJMP:
+	case OpJMP:
 		m.PC = m.Regs[sr1]
 
-	case opJSR:
+	case OpJSR:
 		// The target is read before R7 is overwritten so that JSRR R7 jumps to the old R7,
 		// as the LC-3 spec requires; the jmeiners reference VM gets this case wrong.
 		target := m.Regs[sr1]
@@ -66,34 +75,34 @@ func (CPU) Execute(m *machine.Machine, word uint32) error {
 		m.Regs[R7] = m.PC
 		m.PC = target
 
-	case opLD:
+	case OpLD:
 		setReg(m, dr, m.Memory.Read(wrap(m.PC+off9)))
 
-	case opLDI:
+	case OpLDI:
 		setReg(m, dr, m.Memory.Read(m.Memory.Read(wrap(m.PC+off9))))
 
-	case opLDR:
+	case OpLDR:
 		setReg(m, dr, m.Memory.Read(wrap(m.Regs[sr1]+off6)))
 
-	case opLEA:
+	case OpLEA:
 		// Sets the condition flags like the jmeiners reference VM does; the 3rd-edition LC-3 spec does not.
 		setReg(m, dr, m.PC+off9)
 
-	case opST:
+	case OpST:
 		m.Memory.Write(wrap(m.PC+off9), m.Regs[dr])
 
-	case opSTI:
+	case OpSTI:
 		m.Memory.Write(m.Memory.Read(wrap(m.PC+off9)), m.Regs[dr])
 
-	case opSTR:
+	case OpSTR:
 		m.Memory.Write(wrap(m.Regs[sr1]+off6), m.Regs[dr])
 
-	case opTRAP:
+	case OpTRAP:
 		m.Regs[R7] = m.PC
 		m.PC = m.Memory.Read(bits(word, 7, 0))
 
 	// Privilege levels were dropped from this LC-3, so RTI has nothing to return to.
-	case opRTI, opRES:
+	case OpRTI, OpRES:
 		return fmt.Errorf("%w %04b in x%04X", ErrIllegalOpcode, op, word)
 	}
 

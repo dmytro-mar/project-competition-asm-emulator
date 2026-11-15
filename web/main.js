@@ -1,10 +1,5 @@
 "use strict";
 
-const ORIGIN = 0x3000;
-const DEMO_PROGRAM = [
-  0xe20b, 0x2408, 0x5020, 0x6640, 0x1003, 0x1261, 0x14bf, 0x03fb, 0x3002, 0x0fff,
-  5, 0, 3, 7, 0xfffe, 10, 100,
-];
 const SELF_LOOP = 0x0fff;
 const FLAGS = [[4, "N"], [2, "Z"], [1, "P"]];
 
@@ -47,6 +42,7 @@ async function setup(emulator) {
   document.getElementById("version").textContent = emulator.version;
 
   const clock = document.getElementById("clock");
+  const source = document.getElementById("source");
   let latest = null;
   let framePending = false;
 
@@ -74,6 +70,17 @@ async function setup(emulator) {
 
   clock.addEventListener("change", command(() => emulator.setClock(Number(clock.value))));
 
+  const assemble = async () => {
+    const { origin, length } = await emulator.loadAsm(source.value);
+
+    await emulator.reset();
+    await emulator.watch(origin, length);
+
+    document.getElementById("assembled").textContent = `Assembled ${length} words at ${hex(origin)}`;
+  };
+
+  document.getElementById("assemble").addEventListener("click", command(assemble));
+
   const actions = {
     step: () => emulator.step(),
     run: () => emulator.run(100),
@@ -84,9 +91,8 @@ async function setup(emulator) {
     document.getElementById(id).addEventListener("click", command(action));
   }
 
-  await emulator.load(ORIGIN, DEMO_PROGRAM);
-  await emulator.watch(ORIGIN, DEMO_PROGRAM.length);
   await emulator.setClock(Number(clock.value));
+  await assemble();
 }
 
 createEmulator()

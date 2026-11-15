@@ -32,8 +32,8 @@ function createEmulator(workerUrl = "worker.js") {
           if (!request) break;
 
           pending.delete(data.id);
-          if (data.error) request.reject(new Error(data.error));
-          else request.resolve();
+          if (data.error) request.reject(Object.assign(new Error(data.error), { errors: data.errors ?? [] }));
+          else request.resolve(data.result);
           break;
         }
 
@@ -64,6 +64,7 @@ function createEmulator(workerUrl = "worker.js") {
       version,
       load: (origin, words) => send("load", { origin, words }),
       loadObj: (data) => send("loadObj", { data }),
+      loadAsm: (source) => send("loadAsm", { source }),
       start: () => send("start"),
       pause: () => send("pause"),
       step: () => send("step"),
