@@ -115,6 +115,8 @@ func TestInstructionEncoding(t *testing.T) {
 		"IN":                 0xF023,
 		"PUTSP":              0xF024,
 		"HALT":               0xF025,
+		"DRAW_PIXEL":         0xF026,
+		"draw_pixel":         0xF026,
 		".FILL x8000":        0x8000,
 		".FILL #-1":          0xFFFF,
 		".FILL 65535":        0xFFFF,

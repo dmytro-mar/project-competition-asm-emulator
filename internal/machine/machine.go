@@ -17,18 +17,22 @@ type ISA interface {
 }
 
 type Machine struct {
-	ISA    ISA
-	Memory Memory
-	Regs   []uint32
-	PC     uint32
-	Status uint32
-	Halted bool
-	Err    error
-	Steps  uint64
-	Cycles uint64
+	ISA     ISA
+	Memory  Memory
+	Console Console
+	Regs    []uint32
+	PC      uint32
+	Status  uint32
+	Halted  bool
+	Err     error
+	Steps   uint64
+	Cycles  uint64
 
 	ClockHz uint64
 	credit  int64
+
+	entry    uint32
+	hasEntry bool
 }
 
 func New(isa ISA, mem Memory) *Machine {
@@ -48,7 +52,19 @@ func (m *Machine) Reset() {
 	m.Steps = 0
 	m.Cycles = 0
 	m.credit = 0
+	m.Console.Reset()
 	m.ISA.Reset(m)
+
+	if m.hasEntry {
+		m.PC = m.entry
+	}
+}
+
+// StartAt replaces the ISA's reset address from the next Reset on, so a program loaded
+// anywhere starts at its first word.
+func (m *Machine) StartAt(addr uint32) {
+	m.entry = addr
+	m.hasEntry = true
 }
 
 func (m *Machine) Halt() {

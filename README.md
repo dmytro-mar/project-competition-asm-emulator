@@ -50,6 +50,7 @@ web/main.js  ── uses ──►  web/emulator.js  ◄── postMessage ─�
 
 - `internal/machine` is the ISA-agnostic core (registers, memory, stepping, clock); `internal/lc3` implements the LC-3 on top of it, executing each instruction word directly from its opcode bits.
 - `internal/lc3/asm` is the LC-3 assembler (see below).
+- `internal/lc3/bios` is the in-game OS, written in LC-3 assembly (see below).
 - `internal/runner` owns the machine on a single goroutine. It applies queued commands and runs the CPU in short slices (clock-limited via `Advance`, or about 12 ms at unlimited speed), with a 4 ms idle gap after each slice so the worker can receive messages. It publishes a snapshot (state plus a watched memory range) after every command and at most every 16 ms while running.
 - `cmd/wasm` is the only code that touches `syscall/js`. It rejects malformed messages with an error reply instead of panicking, so a bad call can never kill the emulator.
 
@@ -64,8 +65,9 @@ web/main.js  ── uses ──►  web/emulator.js  ◄── postMessage ─�
 | `run` | `steps` |
 | `setClock` | `hz` (0 means unlimited) |
 | `watch` | `start`, `count`: memory range included in snapshots |
+| `input` | `text`: ASCII keys for the keyboard queue |
 
-Every page message carries an `id`. The worker answers with `{type: "reply", id, result?}` or `{type: "reply", id, error}`; assembly failures also carry `errors: [{line, message}]`. It sends `{type: "state", snapshot}` with a JSON snapshot, `{type: "ready", version}` once it has started, and `{type: "fatal", error}` if it cannot start or stops.
+Every page message carries an `id`. The worker answers with `{type: "reply", id, result?}` or `{type: "reply", id, error}`; assembly failures also carry `errors: [{line, message}]`. It sends `{type: "state", snapshot}` with a JSON snapshot (its `output` holds only the text printed since the previous snapshot), `{type: "ready", version}` once it has started, and `{type: "fatal", error}` if it cannot start or stops.
 
 ## Assembler
 
@@ -82,4 +84,34 @@ prog, err := asm.Assemble(source)
 - Numbers: `#10`, `#-5`, `10`, `x3000`. A word made of `x` and hex digits is always a number, as in `lc3as`.
 - Instruction names, directives, registers and labels are case-insensitive; operand commas are optional.
 - Every error is reported with its line number, all of them at once; invalid input never panics (checked by `FuzzAssemble`).
+- `DRAW_PIXEL` is an extra alias for `TRAP x26`, this game's own trap.
 - The programs in `internal/lc3/asm/testdata` assemble to the same `.obj` bytes as `lc3as`, the reference assembler from lc3tools; the `.obj` files there are its output.
+
+## OS and devices
+
+The worker boots with the OS from `internal/lc3/bios/os.asm` loaded at x0000. It is assembled from source at startup, so that file is the only copy. User programs start at their `.ORIG` (x3000 if nothing was loaded) and call the OS with `TRAP`:
+
+| Vector | Alias | Does |
+|---|---|---|
+| x20 | `GETC` | waits for a key and returns it in R0, without echo |
+| x21 | `OUT` | prints the character in R0 |
+| x22 | `PUTS` | prints the string at R0, one character per word |
+| x23 | `IN` | prints a prompt, reads a key, echoes it, returns it in R0 |
+| x24 | `PUTSP` | prints the string at R0, two characters per word, low byte first |
+| x25 | `HALT` | prints a newline and stops the machine |
+| x26 | `DRAW_PIXEL` | sets pixel x = R0, y = R1 (128×124) to the colour in R2; off-screen pixels are ignored |
+
+Routines keep R1–R6, and R0 unless it carries the result; `TRAP` itself overwrites R7. Any other vector prints `bad trap xNN` and halts. As in the reference VM there are no privilege levels or memory protection, so a program can overwrite the OS.
+
+The routines reach the hardware through memory-mapped registers:
+
+| Address | Register | Behaviour |
+|---|---|---|
+| xFE00 | KBSR | bit 15 is set while a key is waiting |
+| xFE02 | KBDR | reading it takes the next key |
+| xFE04 | DSR | always ready |
+| xFE06 | DDR | writing it prints a character |
+| xFFFE | MCR | clearing bit 15 halts the machine (cleanly, with no error) |
+| xC000–xFDFF | video memory | 128×124 pixels, row by row; drawing it on screen comes with the canvas |
+
+Keys typed on the page go to a queue in the machine's console; printed text is sent with the next snapshot. Reset clears both.

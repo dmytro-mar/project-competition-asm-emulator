@@ -32,6 +32,9 @@ const (
 	TrapIN    = 0x23
 	TrapPUTSP = 0x24
 	TrapHALT  = 0x25
+
+	// TrapDrawPixel is this game's own addition to the standard trap routines.
+	TrapDrawPixel = 0x26
 )
 
 func (CPU) Execute(m *machine.Machine, word uint32) error {

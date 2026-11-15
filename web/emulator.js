@@ -72,6 +72,7 @@ function createEmulator(workerUrl = "worker.js") {
       reset: () => send("reset"),
       setClock: (hz) => send("setClock", { hz }),
       watch: (start, count) => send("watch", { start, count }),
+      input: (text) => send("input", { text }),
       onState(listener) {
         listeners.add(listener);
         return () => listeners.delete(listener);

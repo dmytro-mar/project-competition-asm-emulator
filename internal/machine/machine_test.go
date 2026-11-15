@@ -103,6 +103,21 @@ func TestResetClearsCPUStateButKeepsMemory(t *testing.T) {
 	}
 }
 
+func TestStartAtReplacesResetAddress(t *testing.T) {
+	m := newToy(t, mt.Halt())
+	m.StartAt(0x20)
+
+	if m.PC != 0 {
+		t.Fatalf("PC = x%X before reset, want it unchanged at x0", m.PC)
+	}
+
+	m.Reset()
+
+	if m.PC != 0x20 {
+		t.Fatalf("PC = x%X after reset, want x20", m.PC)
+	}
+}
+
 func TestLoadRejectsProgramPastEndOfMemory(t *testing.T) {
 	m := machine.New(mt.Toy{}, machine.NewMemory16(4))
 

@@ -14,6 +14,8 @@ var trapAliases = map[string]uint32{
 	"IN":    lc3.TrapIN,
 	"PUTSP": lc3.TrapPUTSP,
 	"HALT":  lc3.TrapHALT,
+
+	"DRAW_PIXEL": lc3.TrapDrawPixel,
 }
 
 var operations = map[string]bool{

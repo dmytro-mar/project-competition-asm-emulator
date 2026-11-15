@@ -38,15 +38,28 @@ type Watch struct {
 	Count int
 }
 
+type Input struct {
+	Text string
+}
+
 // Step and Run report execution errors through the snapshot, like a running machine does,
 // so a command only fails when it could not be carried out.
 func (r *Runner) apply(cmd Command) error {
 	switch c := cmd.(type) {
 	case Load:
-		return r.m.Load(c.Origin, c.Words)
+		if err := r.m.Load(c.Origin, c.Words); err != nil {
+			return err
+		}
+
+		r.m.StartAt(c.Origin)
 
 	case LoadObject:
-		return r.loadObject(r.m, c.Data)
+		origin, err := r.loadObject(r.m, c.Data)
+		if err != nil {
+			return err
+		}
+
+		r.m.StartAt(origin)
 
 	case Start:
 		if r.m.Halted {
@@ -86,6 +99,9 @@ func (r *Runner) apply(cmd Command) error {
 
 		r.watchStart = c.Start
 		r.watchCount = c.Count
+
+	case Input:
+		return r.m.Console.Type(c.Text)
 
 	default:
 		return fmt.Errorf("unknown command %T", cmd)

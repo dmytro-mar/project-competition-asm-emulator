@@ -8,9 +8,11 @@ import (
 	"math"
 	"strconv"
 	"syscall/js"
+	"unicode"
 
 	"github.com/dmytro-mar/project-competition/internal/lc3"
 	"github.com/dmytro-mar/project-competition/internal/lc3/asm"
+	"github.com/dmytro-mar/project-competition/internal/machine"
 	"github.com/dmytro-mar/project-competition/internal/runner"
 )
 
@@ -70,6 +72,8 @@ func decodeCommand(kind string, msg js.Value) (runner.Command, error) {
 		return runner.SetClock{Hz: uint64(hz)}, err
 	case "watch":
 		return decodeWatch(msg)
+	case "input":
+		return decodeInput(msg)
 	default:
 		return nil, errUnknownType
 	}
@@ -135,6 +139,26 @@ func decodeWatch(msg js.Value) (runner.Command, error) {
 	}
 
 	return runner.Watch{Start: uint32(start), Count: count}, nil
+}
+
+func decodeInput(msg js.Value) (runner.Command, error) {
+	text, err := stringField(msg, "text")
+	if err != nil {
+		return nil, err
+	}
+
+	if len(text) > machine.MaxInput {
+		return nil, fmt.Errorf("text: %d bytes is above the %d key limit", len(text), machine.MaxInput)
+	}
+
+	// A key is one byte in a device register, so only ASCII arrives unchanged.
+	for i, r := range text {
+		if r > unicode.MaxASCII {
+			return nil, fmt.Errorf("text: %q at offset %d is not ASCII", r, i)
+		}
+	}
+
+	return runner.Input{Text: text}, nil
 }
 
 func stringField(msg js.Value, name string) (string, error) {

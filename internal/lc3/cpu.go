@@ -21,7 +21,11 @@ var ErrIllegalOpcode = errors.New("illegal opcode")
 type CPU struct{}
 
 func New() *machine.Machine {
-	return machine.New(CPU{}, machine.NewMemory16(MemoryWords))
+	b := &bus{ram: machine.NewMemory16(MemoryWords)}
+	m := machine.New(CPU{}, b)
+	b.m = m
+
+	return m
 }
 
 func (CPU) Name() string       { return "lc3" }

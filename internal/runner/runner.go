@@ -35,10 +35,12 @@ type Snapshot struct {
 	Running     bool          `json:"running"`
 	MemoryStart uint32        `json:"memoryStart"`
 	Memory      []uint32      `json:"memory"`
+	Output      string        `json:"output"`
 }
 
 // ObjectLoader is injected so the runner can load object files without depending on any ISA package.
-type ObjectLoader func(m *machine.Machine, data []byte) error
+// It returns the origin, where the loaded program starts.
+type ObjectLoader func(m *machine.Machine, data []byte) (uint32, error)
 
 type Runner struct {
 	m          *machine.Machine
@@ -109,7 +111,7 @@ func (r *Runner) Do(cmd Command) (err error) {
 			err = fmt.Errorf("internal error: %v", p)
 		}
 
-		r.publish(r.Snapshot())
+		r.emit()
 		r.changed = false
 	}()
 
@@ -174,9 +176,17 @@ func (r *Runner) setRunning(running bool) {
 }
 
 func (r *Runner) publishNow(now time.Time) {
-	r.publish(r.Snapshot())
+	r.emit()
 	r.lastPublish = now
 	r.changed = false
+}
+
+// Output is drained only here, so each published snapshot carries exactly the text printed since the last one.
+func (r *Runner) emit() {
+	s := r.Snapshot()
+	s.Output = r.m.Console.TakeOutput()
+
+	r.publish(s)
 }
 
 func (r *Runner) Snapshot() Snapshot {

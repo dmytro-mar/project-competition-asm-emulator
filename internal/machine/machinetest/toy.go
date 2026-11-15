@@ -12,12 +12,14 @@ const (
 	OpAddi = 0x1
 	OpJmp  = 0x2
 	OpWait = 0x3
+	OpOut  = 0x4
 )
 
 func Halt() uint32                { return OpHalt << 12 }
 func Addi(reg, imm uint32) uint32 { return OpAddi<<12 | (reg&3)<<8 | imm&0xFF }
 func Jmp(addr uint32) uint32      { return OpJmp<<12 | addr&0xFFF }
 func Wait(cycles uint32) uint32   { return OpWait<<12 | cycles&0xFFF }
+func Out(ch byte) uint32          { return OpOut<<12 | uint32(ch) }
 
 type Toy struct{}
 
@@ -43,6 +45,8 @@ func (Toy) Execute(m *machine.Machine, word uint32) error {
 		m.PC = word & 0xFFF
 	case OpWait:
 		// Wait only exists to cost cycles, which Cycles reports.
+	case OpOut:
+		m.Console.Print(byte(word))
 	default:
 		return fmt.Errorf("illegal instruction 0x%04X", word)
 	}

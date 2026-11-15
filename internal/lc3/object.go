@@ -9,7 +9,8 @@ import (
 
 var ErrInvalidObject = errors.New("invalid object file")
 
-// PC is left alone to match the reference VM, so programs are expected to start at ResetPC.
+// PC is left alone so that loading never disturbs a running program; the caller decides
+// whether the returned origin becomes the start address.
 func LoadObject(m *machine.Machine, data []byte) (uint32, error) {
 	if len(data) < 2 {
 		return 0, fmt.Errorf("%w: missing origin", ErrInvalidObject)

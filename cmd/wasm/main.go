@@ -11,14 +11,20 @@ import (
 
 	"github.com/dmytro-mar/project-competition/internal/lc3"
 	"github.com/dmytro-mar/project-competition/internal/lc3/asm"
-	"github.com/dmytro-mar/project-competition/internal/machine"
+	"github.com/dmytro-mar/project-competition/internal/lc3/bios"
 	"github.com/dmytro-mar/project-competition/internal/runner"
 )
 
-const version = "0.5.0"
+const version = "0.6.0"
 
 func main() {
-	r := runner.New(lc3.New(), loadObject, publish)
+	m := lc3.New()
+	if err := bios.Install(m); err != nil {
+		post(map[string]any{"type": "fatal", "error": err.Error()})
+		return
+	}
+
+	r := runner.New(m, lc3.LoadObject, publish)
 
 	go r.Loop(context.Background(), runner.TickInterval)
 
@@ -70,11 +76,6 @@ func handle(r *runner.Runner, msg js.Value) {
 	if err != nil {
 		reply(id, fmt.Errorf("%s: %w", kind, err))
 	}
-}
-
-func loadObject(m *machine.Machine, data []byte) error {
-	_, err := lc3.LoadObject(m, data)
-	return err
 }
 
 // Assembly errors are also sent one by one, so an editor can mark each offending line.

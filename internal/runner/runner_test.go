@@ -59,7 +59,7 @@ func (h *harness) last() runner.Snapshot {
 }
 
 // loadWords treats each byte as one word, which is enough to see that the loader is called.
-func loadWords(m *machine.Machine, data []byte) error {
+func loadWords(m *machine.Machine, data []byte) (uint32, error) {
 	if len(data) == 0 {
 		panic("empty object file")
 	}
@@ -69,7 +69,7 @@ func loadWords(m *machine.Machine, data []byte) error {
 		words[i] = uint32(b)
 	}
 
-	return m.Load(0, words)
+	return 2, m.Load(0, words)
 }
 
 func loop() []uint32 {
@@ -248,12 +248,61 @@ func TestInvalidCommandsFail(t *testing.T) {
 	}
 }
 
+func TestInputReachesConsole(t *testing.T) {
+	h := newHarness(t)
+	h.do(runner.Input{Text: "ab"})
+
+	if a, b := h.m.Console.ReadKey(), h.m.Console.ReadKey(); a != 'a' || b != 'b' {
+		t.Fatalf("read %q %q, want 'a' 'b'", a, b)
+	}
+}
+
+func TestInputPastLimitFails(t *testing.T) {
+	h := newHarness(t)
+
+	if err := h.r.Do(runner.Input{Text: string(make([]byte, machine.MaxInput+1))}); err == nil {
+		t.Fatal("input succeeded, want error")
+	}
+}
+
+func TestOutputIsPublishedOnce(t *testing.T) {
+	h := newHarness(t, mt.Out('h'), mt.Out('i'), mt.Halt())
+	h.do(runner.Run{Steps: 3})
+
+	if got := h.last().Output; got != "hi" {
+		t.Fatalf("output = %q, want \"hi\"", got)
+	}
+
+	h.do(runner.Step{})
+
+	if got := h.last().Output; got != "" {
+		t.Fatalf("output = %q after nothing was printed, want empty", got)
+	}
+}
+
 func TestLoadObjectUsesInjectedLoader(t *testing.T) {
 	h := newHarness(t)
 	h.do(runner.LoadObject{Data: []byte{7, 9}})
 
 	if h.m.Memory.Read(1) != 9 {
 		t.Fatalf("memory[1] = %d, want 9", h.m.Memory.Read(1))
+	}
+}
+
+func TestResetStartsAtLoadOrigin(t *testing.T) {
+	h := newHarness(t)
+	h.do(runner.Load{Origin: 0x40, Words: []uint32{mt.Halt()}})
+	h.do(runner.Reset{})
+
+	if pc := h.last().State.PC; pc != 0x40 {
+		t.Fatalf("PC = x%X after reset, want x40", pc)
+	}
+
+	h.do(runner.LoadObject{Data: []byte{1}})
+	h.do(runner.Reset{})
+
+	if pc := h.last().State.PC; pc != 2 {
+		t.Fatalf("PC = x%X after reset, want the loader's origin x2", pc)
 	}
 }
 

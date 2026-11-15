@@ -10,25 +10,21 @@
   <p>Emulator version: <span id="version">loading…</span></p>
   <h2>Program</h2>
   <p>LC-3 assembly. Edit it, then assemble and load it into memory.</p>
-  <textarea id="source" rows="22" spellcheck="false" style="width: 100%; max-width: 48ch; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace">; Sums a 5-element array into SUM, then loops at END.
+  <textarea id="source" rows="16" spellcheck="false" style="width: 100%; max-width: 48ch; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace">; Greets you, then echoes keys until you press Enter.
         .ORIG x3000
-        LEA   R1, ARRAY
-        LD    R2, COUNT
-        AND   R0, R0, #0
-LOOP    LDR   R3, R1, #0
-        ADD   R0, R0, R3
-        ADD   R1, R1, #1
-        ADD   R2, R2, #-1
-        BRp   LOOP
-        ST    R0, SUM
-END     BRnzp END
-COUNT   .FILL #5
-SUM     .FILL #0
-ARRAY   .FILL #3
-        .FILL #7
-        .FILL #-2
-        .FILL #10
-        .FILL #100
+        LEA   R0, HELLO
+        PUTS
+LOOP    GETC
+        OUT
+        LD    R1, NEG_NL
+        ADD   R1, R0, R1
+        BRnp  LOOP
+        LEA   R0, BYE
+        PUTS
+        HALT
+NEG_NL  .FILL #-10
+HELLO   .STRINGZ "Hello from LC-3! Type and press Enter.\n"
+BYE     .STRINGZ "Bye!"
         .END</textarea>
   <p><button id="assemble" type="button">Assemble &amp; load</button> <span id="assembled"></span></p>
   <p>
@@ -48,6 +44,12 @@ ARRAY   .FILL #3
   </p>
   <p id="status"></p>
   <p id="error" role="alert" style="white-space: pre-wrap"></p>
+  <h2>Console</h2>
+  <pre id="console" style="min-height: 3em; white-space: pre-wrap"></pre>
+  <p>
+    <label for="keys">Keyboard</label>
+    <input id="keys" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="type here, Enter sends a newline">
+  </p>
   <h2>Registers</h2>
   <pre id="registers"></pre>
   <h2>Memory</h2>
