@@ -25,6 +25,12 @@ func (m *Machine) Advance(elapsed time.Duration) (uint64, error) {
 
 	start := m.Cycles
 	for m.credit >= int64(time.Second) {
+		// Time stays paused at a breakpoint, like while waiting for a key.
+		if m.stopsHere() {
+			m.credit = 0
+			break
+		}
+
 		before := m.Cycles
 		err := m.Step()
 		m.credit -= int64(m.Cycles-before) * int64(time.Second)

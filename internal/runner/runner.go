@@ -26,9 +26,10 @@ const (
 	// Watched ranges wrap around the end of the address space, as ReadRange does.
 	addressMask = 0xFFFF
 
-	MaxClockHz = 1_000_000_000
-	MaxWatch   = 1 << 16
-	queueSize  = 64
+	MaxClockHz     = 1_000_000_000
+	MaxWatch       = 1 << 16
+	MaxBreakpoints = 1 << 16
+	queueSize      = 64
 )
 
 var ErrBusy = errors.New("command queue is full")
@@ -165,13 +166,14 @@ func (r *Runner) Tick(now time.Time) {
 
 func (r *Runner) runUnlimited() {
 	start := r.now()
-	for !r.m.Halted && !r.m.Console.Waiting() && r.now().Sub(start) < UnlimitedSlice {
+	for !r.m.Halted && !r.m.Console.Waiting() && !r.m.AtBreakpoint && r.now().Sub(start) < UnlimitedSlice {
 		_, _ = r.m.Run(unlimitedBatch)
 	}
 }
 
+// A breakpoint stops the run like a halt does, and is published at once so the page shows where.
 func (r *Runner) afterTick(now time.Time) {
-	if r.running && r.m.Halted {
+	if r.running && (r.m.Halted || r.m.AtBreakpoint) {
 		r.setRunning(false)
 		r.publishNow(now)
 

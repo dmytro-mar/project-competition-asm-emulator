@@ -5,6 +5,7 @@ export {
   EditorView,
   GutterMarker,
   gutter,
+  gutterLineClass,
   keymap,
   lineNumbers,
   highlightActiveLine,

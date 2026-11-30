@@ -53,7 +53,7 @@ web/main.js  ── uses ──►  web/emulator.js  ◄── postMessage ─�
 - `internal/lc3/asm` is the LC-3 assembler (see below).
 - `internal/lc3/bios` is the in-game OS, written in LC-3 assembly (see below).
 - `internal/lc3/disasm` turns machine code back into assembly, and `internal/lc3/samples` holds the example programs (see below).
-- `internal/runner` owns the machine on a single goroutine. It applies queued commands and runs the CPU in short slices (clock-limited via `Advance`, or about 12 ms at unlimited speed), with a 4 ms idle gap after each slice so the worker can receive messages. The ISA-specific parts it needs (loading object files, disassembling memory) are injected as `Hooks`. It publishes a snapshot (state plus a watched memory range and its disassembly) after every command and at most every 16 ms while running.
+- `internal/runner` owns the machine on a single goroutine. It applies queued commands and runs the CPU in short slices (clock-limited via `Advance`, or about 12 ms at unlimited speed), with a 4 ms idle gap after each slice so the worker can receive messages. The ISA-specific parts it needs (loading object files, disassembling memory) are injected as `Hooks`. It publishes a snapshot (state plus a watched memory range and its disassembly) after every command and at most every 16 ms while running. Running (`start` or `run`) stops before an instruction with a breakpoint and publishes at once, with `state.breakpoint` set; running again first executes that instruction, so it moves on. Stepping ignores breakpoints.
 - `cmd/wasm` is the only code that touches `syscall/js`. It rejects malformed messages with an error reply instead of panicking, so a bad call can never kill the emulator.
 
 ### Messages
@@ -68,6 +68,7 @@ web/main.js  ── uses ──►  web/emulator.js  ◄── postMessage ─�
 | `setClock` | `hz` (0 means unlimited) |
 | `watch` | `start`, `count`: memory range included in snapshots |
 | `input` | `text`: ASCII keys for the keyboard queue |
+| `setBreakpoints` | `addresses`: every breakpoint, replacing the previous set |
 | `samples` | — ; replies with `result: {samples: [{name, title, source}]}` |
 
 Every page message carries an `id`. The worker answers with `{type: "reply", id, result?}` or `{type: "reply", id, error}`; assembly failures also carry `errors: [{line, message}]`. It sends `{type: "state", snapshot}` with a JSON snapshot (its `output` holds only the text printed since the previous snapshot), `{type: "ready", version}` once it has started, and `{type: "fatal", error}` if it cannot start or stops.
@@ -137,7 +138,16 @@ Everything is drawn as pixel art in the five-colour palette from [coolors.co/f7f
 - LC-3 highlighting from `web/lc3-syntax.js`, which follows the assembler's lexer.
 - Line numbers and VS Code key bindings; Ctrl/Cmd+Enter or Ctrl/Cmd+S assembles.
 - Assembly errors are marked on their lines (highlight, gutter marker, message on hover) and listed below the editor; clicking one jumps to its line.
-- Breakpoints: click left of a line number, or press F9 on a line. They move with their lines while you edit and are cleared when new source is loaded. Stopping at them comes with the debugger.
+- Breakpoints: click a line number, or press F9 on a line; the number turns into a filled tag. They move with their lines while you edit and are cleared when new source is loaded. A breakpoint on a line without an instruction or data (a comment, a lone label, or any line before the program is assembled) can never be reached, so its tag is hollow.
+- The line of the instruction at the PC is highlighted, and the editor scrolls to it when the program stops somewhere new. It follows a running program only at 100 Hz or slower; faster, many instructions run between two frames, so it is hidden until the program stops. Inside an OS routine the calling line (e.g. `OUT`) stays highlighted.
+- The editor keeps the address of each assembled line, moving with the text, so breakpoints and the highlight still point at the program in memory after edits until the next assembly.
+
+### Debugger
+
+- **Run/Pause** runs at the chosen clock speed (10 Hz to 1 MHz, or unlimited) until a breakpoint, `HALT`, an error, or Pause. **Step** executes one instruction; **Reset** restarts the loaded program.
+- The status line says why the program stopped, e.g. `Stopped at breakpoint (line 12)`, with instruction and cycle counts.
+- Registers R0–R7, the PC and the NZP flags update live.
+- The memory view shows the program with its disassembly after assembling, and `>` marks the PC. Type an address (`xFE00`, `0xC000` or `3000`) to show 64 words from there, such as the stack, the device registers or video memory, or press **PC** to jump to the instruction being executed.
 
 CodeMirror is vendored as one file, `web/vendor/codemirror.js`, so the page needs no package manager or CDN. To update it, change the pinned versions in `tools/codemirror/package.json`, then run `npm install` and `npm run build` there.
 

@@ -73,6 +73,7 @@ function createEmulator(workerUrl = "worker.js") {
       setClock: (hz) => send("setClock", { hz }),
       watch: (start, count) => send("watch", { start, count }),
       input: (text) => send("input", { text }),
+      setBreakpoints: (addresses) => send("setBreakpoints", { addresses }),
       samples: () => send("samples").then((result) => result.samples),
       onState(listener) {
         listeners.add(listener);

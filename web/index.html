@@ -36,19 +36,24 @@
           <label for="clock">Clock</label>
           <select id="clock">
             <option value="10">10 Hz</option>
+            <option value="100">100 Hz</option>
             <option value="1000" selected>1 kHz</option>
             <option value="1000000">1 MHz</option>
             <option value="0">Unlimited</option>
           </select>
-          <button id="start" type="button">Start</button>
         </div>
         <div class="row">
+          <button id="start" type="button">Run</button>
           <button id="step" type="button">Step</button>
-          <button id="run" type="button">Run 100</button>
           <button id="reset" type="button">Reset</button>
         </div>
         <p id="status"></p>
         <pre class="readout" id="registers"></pre>
+        <form class="row" id="memory-at">
+          <label for="address">Memory</label>
+          <input id="address" size="6" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="x3000">
+          <button id="go-pc" type="button">PC</button>
+        </form>
         <pre class="readout" id="memory"></pre>
       </div>
     </section>

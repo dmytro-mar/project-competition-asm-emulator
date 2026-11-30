@@ -31,6 +31,11 @@ type Machine struct {
 	ClockHz uint64
 	credit  int64
 
+	// Breakpoints are addresses that Run and Advance stop before; AtBreakpoint says they did.
+	Breakpoints    map[uint32]bool
+	AtBreakpoint   bool
+	passBreakpoint bool
+
 	entry    uint32
 	hasEntry bool
 }
@@ -52,6 +57,8 @@ func (m *Machine) Reset() {
 	m.Steps = 0
 	m.Cycles = 0
 	m.credit = 0
+	m.AtBreakpoint = false
+	m.passBreakpoint = false
 	m.Console.Reset()
 	m.ISA.Reset(m)
 
@@ -93,6 +100,9 @@ func (m *Machine) Step() error {
 		return ErrHalted
 	}
 
+	m.AtBreakpoint = false
+	m.passBreakpoint = false
+
 	word := m.ISA.Fetch(m)
 	err := m.ISA.Execute(m, word)
 
@@ -112,7 +122,7 @@ func (m *Machine) Step() error {
 // Run is bounded so a looping program cannot freeze the browser tab; callers resume with another Run.
 func (m *Machine) Run(maxSteps int) (int, error) {
 	n := 0
-	for n < maxSteps && !m.Halted && !m.Console.Waiting() {
+	for n < maxSteps && !m.Halted && !m.Console.Waiting() && !m.stopsHere() {
 		if err := m.Step(); err != nil {
 			return n, err
 		}

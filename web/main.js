@@ -8,13 +8,33 @@ const USER_START = 0x3000;
 const CONSOLE_LIMIT = 20000;
 const FLAGS = [[4, "N"], [2, "Z"], [1, "P"]];
 
+// Above this speed many instructions run between two frames, so a highlighted line would only
+// show wherever the PC happened to be and jump around at random.
+const FOLLOW_HZ = 100;
+
+// Enough rows to see around an address; the program itself is shown whole after assembling.
+const MEMORY_ROWS = 64;
+
 const hex = (n) => "x" + n.toString(16).toUpperCase().padStart(4, "0");
 
-function describe(snapshot) {
+// Accepts the forms the assembler does for an address: x3000, 0x3000 or plain hex digits.
+function parseAddress(text) {
+  const digits = text.trim().replace(/^0?x/i, "");
+  if (!/^[0-9a-f]{1,4}$/i.test(digits)) return null;
+
+  return parseInt(digits, 16);
+}
+
+function describe(snapshot, editor) {
   const { state, memory, memoryStart } = snapshot;
 
   if (state.error) return `Stopped: ${state.error}`;
   if (state.halted) return "Halted";
+  if (state.breakpoint) {
+    const line = editor.lineOf(state.pc);
+    return line === null ? `Stopped at breakpoint ${hex(state.pc)}` : `Stopped at breakpoint (line ${line})`;
+  }
+
   if (memory[state.pc - memoryStart] === SELF_LOOP) return "Looping at END";
   if (snapshot.running && state.waiting) return "Waiting for a key";
   if (snapshot.running && state.pc < USER_START) return "Running (in an OS routine)";
@@ -23,13 +43,13 @@ function describe(snapshot) {
   return "Ready";
 }
 
-function render(snapshot) {
+function render(snapshot, editor) {
   const { state, memory, memoryStart, disassembly = [] } = snapshot;
   const flags = FLAGS.map(([bit, name]) => (state.status & bit ? name : "-")).join("");
   const regs = state.regs.map((v, i) => `R${i} ${hex(v)}  ${String(v).padStart(5)}`);
 
   document.getElementById("status").textContent =
-    `${describe(snapshot)} · ${state.steps} instructions · ${state.cycles} cycles`;
+    `${describe(snapshot, editor)} · ${state.steps} instructions · ${state.cycles} cycles`;
 
   document.getElementById("registers").textContent =
     [...regs, `PC ${hex(state.pc)}`, `NZP ${flags}`].join("\n");
@@ -38,7 +58,7 @@ function render(snapshot) {
     .map((w, i) => `${memoryStart + i === state.pc ? ">" : " "} ${hex(memoryStart + i)}  ${hex(w)}  ${disassembly[i] ?? ""}`)
     .join("\n");
 
-  document.getElementById("start").textContent = snapshot.running ? "Pause" : "Start";
+  document.getElementById("start").textContent = snapshot.running ? "Pause" : "Run";
 }
 
 // The monitor shows the newest lines like a terminal, so it stays scrolled to the bottom.
@@ -99,6 +119,7 @@ async function setup(emulator) {
   const sample = document.getElementById("sample");
   let latest = null;
   let framePending = false;
+  let shownPC = null;
 
   // Snapshots can arrive faster than the screen refreshes, so only the newest one is drawn.
   // Output is the exception: each snapshot carries only new text, so none may be skipped.
@@ -111,7 +132,16 @@ async function setup(emulator) {
     framePending = true;
     requestAnimationFrame(() => {
       framePending = false;
-      render(latest);
+      render(latest, editor);
+
+      // The source follows the PC while it can be followed; while paused it also scrolls there, but
+      // only when the PC moved, so a paused program never pulls the view away from what is read.
+      const { running, state } = latest;
+      const followable = !running || (state.clockHz > 0 && state.clockHz <= FOLLOW_HZ);
+      const moved = state.pc !== shownPC;
+
+      shownPC = state.pc;
+      editor.showPC(followable ? state.pc : null, { scroll: moved && !running });
     });
   });
 
@@ -161,16 +191,42 @@ async function setup(emulator) {
 
     showAssemblyErrors([]);
 
-    const { origin, length } = result;
+    const { origin, length, lines } = result;
 
+    editor.setProgram(origin, lines);
     await emulator.reset();
     clearOutput();
     await emulator.watch(origin, length);
+    address.value = hex(origin);
 
     assembled.textContent = `Assembled ${length} words at ${hex(origin)}`;
   };
 
-  const editor = createEditor(document.getElementById("editor"), { onAssemble: command(assemble) });
+  const editor = createEditor(document.getElementById("editor"), {
+    onAssemble: command(assemble),
+    onBreakpoints: (addresses) => command(() => emulator.setBreakpoints(addresses))(),
+  });
+
+  const address = document.getElementById("address");
+
+  const showMemory = (start) => {
+    address.value = hex(start);
+    return emulator.watch(start, MEMORY_ROWS);
+  };
+
+  const goToAddress = command(async () => {
+    const start = parseAddress(address.value);
+    if (start === null) throw new Error(`"${address.value}" is not an address; use hex like x3000`);
+
+    await showMemory(start);
+  });
+
+  document.getElementById("memory-at").addEventListener("submit", (event) => {
+    event.preventDefault();
+    goToAddress();
+  });
+
+  document.getElementById("go-pc").addEventListener("click", command(() => showMemory(latest?.state.pc ?? USER_START)));
 
   // A handle for the browser console and for the page tests in test/web.
   window.asmSimulator = { editor, emulator, room };
@@ -179,7 +235,6 @@ async function setup(emulator) {
 
   const actions = {
     step: () => emulator.step(),
-    run: () => emulator.run(100),
     reset: () => emulator.reset().then(clearOutput),
   };
 

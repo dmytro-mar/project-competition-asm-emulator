@@ -1,7 +1,7 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 
-import { call, lastSnapshot, outbox, outputSince, sleep, snapshots, startWorker } from "./harness.mjs";
+import { call, lastSnapshot, outbox, outputSince, sleep, snapshots, startWorker, waitFor } from "./harness.mjs";
 
 const SUM_WORDS = [0xe20b, 0x2408, 0x5020, 0x6640, 0x1003, 0x1261, 0x14bf, 0x03fb, 0x3002, 0x0fff, 5, 0, 3, 7, 0xfffe, 10, 100];
 
@@ -37,6 +37,8 @@ test("malformed messages get error replies", async () => {
     ["input", { text: "é" }],
     ["input", { text: "x".repeat(5000) }],
     ["loadAsm", { source: 5 }],
+    ["setBreakpoints", { addresses: 0x3000 }],
+    ["setBreakpoints", { addresses: [70000] }],
     ["bogus", {}],
   ];
 
@@ -111,4 +113,24 @@ test("snapshots carry disassembly of watched memory", async () => {
   const s = lastSnapshot();
   assert.equal(s.state.pc, 0x4000);
   assert.deepEqual(s.disassembly, ["LEA R0, x4003", "PUTS", "HALT", ".FILL x0061"]);
+});
+
+test("running stops at breakpoints and continues past them", async () => {
+  await call("loadAsm", { source: ".ORIG x3000\nLOOP ADD R0, R0, #1\nADD R1, R1, #1\nBR LOOP\n.END" });
+  await call("reset");
+  await call("setClock", { hz: 0 });
+  await call("setBreakpoints", { addresses: [0x3001] });
+
+  for (const pass of [1, 2]) {
+    const mark = outbox.length;
+    await call("start");
+    await waitFor((m) => m.type === "state" && JSON.parse(m.snapshot).state.breakpoint && outbox.indexOf(m) >= mark);
+
+    const { running, state } = lastSnapshot();
+    assert.equal(running, false);
+    assert.equal(state.pc, 0x3001);
+    assert.equal(state.regs[0], pass, `pass ${pass} stopped after ${pass} loop(s)`);
+  }
+
+  await call("setBreakpoints", { addresses: [] });
 });

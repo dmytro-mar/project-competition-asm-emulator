@@ -79,6 +79,9 @@ func decodeCommand(kind string, msg js.Value) (runner.Command, error) {
 		return decodeWatch(msg)
 	case "input":
 		return decodeInput(msg)
+	case "setBreakpoints":
+		addresses, err := wordArray(msg.Get("addresses"), "addresses")
+		return runner.SetBreakpoints{Addresses: addresses}, err
 	default:
 		return nil, errUnknownType
 	}

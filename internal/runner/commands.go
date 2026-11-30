@@ -43,6 +43,11 @@ type Input struct {
 	Text string
 }
 
+// SetBreakpoints replaces every breakpoint, so the page never has to track which ones it already sent.
+type SetBreakpoints struct {
+	Addresses []uint32
+}
+
 // Step and Run report execution errors through the snapshot, like a running machine does,
 // so a command only fails when it could not be carried out.
 func (r *Runner) apply(cmd Command) error {
@@ -71,6 +76,7 @@ func (r *Runner) apply(cmd Command) error {
 			return machine.ErrHalted
 		}
 
+		r.m.Continue()
 		r.setRunning(true)
 
 	case Pause:
@@ -84,6 +90,7 @@ func (r *Runner) apply(cmd Command) error {
 			return fmt.Errorf("steps must not be negative, got %d", c.Steps)
 		}
 
+		r.m.Continue()
 		_, _ = r.m.Run(c.Steps)
 
 	case Reset:
@@ -107,6 +114,18 @@ func (r *Runner) apply(cmd Command) error {
 
 	case Input:
 		return r.m.Console.Type(c.Text)
+
+	case SetBreakpoints:
+		if len(c.Addresses) > MaxBreakpoints {
+			return fmt.Errorf("%d breakpoints is above the %d limit", len(c.Addresses), MaxBreakpoints)
+		}
+
+		set := make(map[uint32]bool, len(c.Addresses))
+		for _, addr := range c.Addresses {
+			set[addr] = true
+		}
+
+		r.m.Breakpoints = set
 
 	default:
 		return fmt.Errorf("unknown command %T", cmd)

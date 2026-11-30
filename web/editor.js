@@ -10,7 +10,7 @@ import {
   StateField,
   StreamLanguage,
   drawSelection,
-  gutter,
+  gutterLineClass,
   highlightActiveLineGutter,
   highlightSelectionMatches,
   history,
@@ -70,8 +70,21 @@ const theme = EditorView.theme(
     },
     ".cm-selectionMatch": { backgroundColor: "var(--c3)" },
     ".cm-gutters": { backgroundColor: "var(--c3)", color: "var(--c2)", border: "none" },
-    ".cm-lineNumbers .cm-gutterElement": { padding: "0 calc(var(--px) * 3) 0 calc(var(--px) * 4)" },
-    ".cm-activeLineGutter": { backgroundColor: "var(--c2)", color: "var(--c4)" },
+    // Line numbers are the breakpoint toggles, so they look and react like buttons.
+    ".cm-lineNumbers .cm-gutterElement": {
+      padding: "0 calc(var(--px) * 3) 0 calc(var(--px) * 4)",
+      cursor: "pointer",
+    },
+    ".cm-activeLineGutter": { color: "var(--c0)" },
+    ".cm-lineNumbers .cm-gutterElement:hover": { backgroundColor: "var(--c2)", color: "var(--c0)" },
+    ".cm-lineNumbers .cm-gutterElement.cm-breakpoint": { backgroundColor: "var(--c1)", color: "var(--c4)" },
+    ".cm-lineNumbers .cm-gutterElement.cm-breakpoint:hover": { backgroundColor: "var(--c0)" },
+    // A breakpoint on a line without an instruction can never be reached, so it is drawn hollow.
+    ".cm-lineNumbers .cm-gutterElement.cm-breakpoint-idle": {
+      backgroundColor: "transparent",
+      color: "var(--c1)",
+      boxShadow: "inset 0 0 0 var(--px) var(--c1)",
+    },
     ".cm-error-line": { backgroundColor: "var(--c3)", boxShadow: "inset var(--px) 0 0 var(--c1)" },
     ".cm-lintRange-error": {
       backgroundImage: "none",
@@ -86,14 +99,8 @@ const theme = EditorView.theme(
       margin: "calc(var(--px) * 2)",
       backgroundColor: "var(--c1)",
     },
-    ".cm-breakpoint-gutter .cm-gutterElement": { cursor: "pointer", padding: "0 calc(var(--px) * 2)" },
-    ".cm-breakpoint": {
-      width: "calc(var(--px) * 4)",
-      height: "calc(var(--px) * 4)",
-      marginTop: "calc((1.2em - var(--px) * 4) / 2)",
-      backgroundColor: "var(--c0)",
-      boxShadow: "0 0 0 var(--px) var(--c4)",
-    },
+    // Lighter shades would wash out the syntax colours, so the current line is marked by a thick bar.
+    ".cm-pc-line": { backgroundColor: "var(--c3)", boxShadow: "inset calc(var(--px) * 3) 0 0 var(--c0)" },
     ".cm-tooltip": { backgroundColor: "var(--c3)", color: "var(--c0)", border: "var(--px) solid var(--c4)" },
     ".cm-diagnostic": { padding: "calc(var(--px) * 2) calc(var(--px) * 4)" },
     ".cm-diagnostic-error": { borderLeft: "calc(var(--px) * 2) solid var(--c1)" },
@@ -124,17 +131,82 @@ const errorLines = StateField.define({
   provide: (field) => EditorView.decorations.from(field),
 });
 
+const setProgramLines = StateEffect.define();
+
+// The assembled program as the address of each source line that starts an instruction or data,
+// kept as line decorations only so they move with the text. The text can change after assembly,
+// but the machine still runs the old program, so its addresses stay where its lines went.
+const program = StateField.define({
+  create: () => Decoration.none,
+
+  update(lines, tr) {
+    lines = lines.map(tr.changes);
+
+    for (const effect of tr.effects) {
+      if (effect.is(setProgramLines)) lines = effect.value;
+    }
+
+    return lines;
+  },
+});
+
+function addressAt(state, pos) {
+  let address = null;
+  state.field(program).between(pos, pos, (from, _to, value) => {
+    if (from === pos) address = value.spec.address;
+  });
+
+  return address;
+}
+
+const setPCLine = StateEffect.define();
+const pcLineMark = Decoration.line({ class: "cm-pc-line" });
+
+const pcLine = StateField.define({
+  create: () => Decoration.none,
+
+  update(line, tr) {
+    line = line.map(tr.changes);
+
+    for (const effect of tr.effects) {
+      if (effect.is(setPCLine)) line = effect.value === null ? Decoration.none : Decoration.set([pcLineMark.range(effect.value)]);
+    }
+
+    return line;
+  },
+
+  provide: (field) => EditorView.decorations.from(field),
+});
+
 const toggleBreakpointAt = StateEffect.define({ map: (pos, mapping) => mapping.mapPos(pos) });
 const clearBreakpoints = StateEffect.define();
 
-const breakpointMarker = new (class extends GutterMarker {
-  toDOM() {
-    const dot = document.createElement("div");
-    dot.className = "cm-breakpoint";
-
-    return dot;
+// A breakpoint marks its line number rather than adding a gutter column of its own.
+class BreakpointMarker extends GutterMarker {
+  constructor(elementClass) {
+    super();
+    this.elementClass = elementClass;
   }
-})();
+
+  eq(other) {
+    return other.elementClass === this.elementClass;
+  }
+}
+
+const breakpointMarker = new BreakpointMarker("cm-breakpoint");
+const idleBreakpointMarker = new BreakpointMarker("cm-breakpoint cm-breakpoint-idle");
+
+function breakpointMarkers(state) {
+  return RangeSet.of(
+    [...positions(state.field(breakpoints))].map((pos) =>
+      (addressAt(state, pos) === null ? idleBreakpointMarker : breakpointMarker).range(pos),
+    ),
+  );
+}
+
+function* positions(set) {
+  for (let cursor = set.iter(); cursor.value; cursor.next()) yield cursor.from;
+}
 
 // Breakpoints are kept by line start, as a RangeSet so they move with the text. When an edit
 // joins two lines a marker can land mid-line or on top of another, so the set is rebuilt on
@@ -172,32 +244,44 @@ const toggleBreakpoint = (view, pos) => {
   return true;
 };
 
-const breakpointGutter = [
+const breakpointNumbers = [
   breakpoints,
-  gutter({
-    class: "cm-breakpoint-gutter",
-    markers: (view) => view.state.field(breakpoints),
-    initialSpacer: () => breakpointMarker,
-    domEventHandlers: { mousedown: (view, line) => toggleBreakpoint(view, line.from) },
-  }),
+  gutterLineClass.compute([breakpoints, program], breakpointMarkers),
+  lineNumbers({ domEventHandlers: { mousedown: (view, line) => toggleBreakpoint(view, line.from) } }),
 ];
 
-export function createEditor(parent, { doc = "", onAssemble }) {
+// onBreakpoints gets the addresses of the breakpoints that can stop the program, whenever they change.
+export function createEditor(parent, { doc = "", onAssemble, onBreakpoints = () => {} }) {
   const assemble = () => {
     onAssemble();
     return true;
   };
+
+  const addresses = (state) =>
+    [...positions(state.field(breakpoints))].map((pos) => addressAt(state, pos)).filter((a) => a !== null);
+
+  let sent = "";
+
+  const reportBreakpoints = EditorView.updateListener.of((update) => {
+    const now = addresses(update.state);
+    if (now.join() === sent) return;
+
+    sent = now.join();
+    onBreakpoints(now);
+  });
 
   const view = new EditorView({
     parent,
     state: EditorState.create({
       doc,
       extensions: [
-        breakpointGutter,
+        program,
         lintGutter(),
-        lineNumbers(),
+        breakpointNumbers,
+        reportBreakpoints,
         highlightActiveLineGutter(),
         errorLines,
+        pcLine,
         history(),
         drawSelection(),
         highlightSelectionMatches(),
@@ -227,9 +311,51 @@ export function createEditor(parent, { doc = "", onAssemble }) {
     set source(text) {
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: text },
-        effects: clearBreakpoints.of(null),
+        effects: [clearBreakpoints.of(null), setProgramLines.of(Decoration.none), setPCLine.of(null)],
       });
       this.showErrors([]);
+    },
+
+    // lines is the assembler's source line for each word from origin; a line's first word is its address.
+    setProgram(origin, lines) {
+      const doc = view.state.doc;
+      const first = new Map();
+
+      lines.forEach((line, i) => {
+        if (line >= 1 && line <= doc.lines && !first.has(line)) first.set(line, origin + i);
+      });
+
+      const marks = [...first].map(([line, address]) => Decoration.line({ address }).range(doc.line(line).from));
+      view.dispatch({ effects: setProgramLines.of(Decoration.set(marks, true)) });
+    },
+
+    // The source line holding address, or null when it is not in the program (e.g. an OS routine).
+    lineOf(address) {
+      for (let cursor = view.state.field(program).iter(); cursor.value; cursor.next()) {
+        if (cursor.value.spec.address === address) return view.state.doc.lineAt(cursor.from).number;
+      }
+
+      return null;
+    },
+
+    // Highlights the line of the instruction at address, scrolling to it when asked; null clears it.
+    // An address outside the program (an OS routine) keeps the last line, which is the call into it.
+    showPC(address, { scroll = false } = {}) {
+      const number = address === null ? null : this.lineOf(address);
+      if (address !== null && number === null) return;
+
+      const pos = number === null ? null : view.state.doc.line(number).from;
+
+      let current = null;
+      view.state.field(pcLine).between(0, view.state.doc.length, (from) => {
+        current = from;
+      });
+
+      if (pos === current && !scroll) return;
+
+      view.dispatch({
+        effects: [setPCLine.of(pos), ...(scroll && pos !== null ? [EditorView.scrollIntoView(pos, { y: "nearest" })] : [])],
+      });
     },
 
     // errors are the assembler's {line, message} pairs; an empty list clears them.

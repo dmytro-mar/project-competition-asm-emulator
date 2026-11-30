@@ -163,16 +163,17 @@ func TestStateJSON(t *testing.T) {
 	}
 
 	want := map[string]any{
-		"isa":     "toy",
-		"pc":      2.0,
-		"regs":    []any{0.0, 0.0, 0.0, 9.0},
-		"status":  0.0,
-		"halted":  true,
-		"waiting": false,
-		"error":   "illegal instruction 0xF000",
-		"steps":   2.0,
-		"cycles":  2.0,
-		"clockHz": 0.0,
+		"isa":        "toy",
+		"pc":         2.0,
+		"regs":       []any{0.0, 0.0, 0.0, 9.0},
+		"status":     0.0,
+		"halted":     true,
+		"waiting":    false,
+		"breakpoint": false,
+		"error":      "illegal instruction 0xF000",
+		"steps":      2.0,
+		"cycles":     2.0,
+		"clockHz":    0.0,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %s", data)

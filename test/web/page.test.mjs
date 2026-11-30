@@ -102,30 +102,29 @@ test("the program's output shows on the computer screen", { skip }, async () => 
   assert.equal(await js(`document.getElementById("computer").hidden`), true);
 });
 
-// Breakpoint gutter cells exist only for lines that have a marker, so clicks are aimed by
-// position: at the gutter's x and the target line's y.
-async function clickGutterAt(lineNumber) {
+// Clicks the line's number, aimed at the point a player would press, since that decides the line.
+async function clickLineNumber(lineNumber) {
   await js(`(() => {
-    const view = window.asmSimulator.editor.view;
-    const line = view.state.doc.line(${lineNumber});
-    const y = view.coordsAtPos(line.from).top + 2;
-    const gutter = document.querySelector(".cm-breakpoint-gutter").getBoundingClientRect();
-    const target = document.elementFromPoint(gutter.left + gutter.width / 2, y);
-    target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: gutter.left + gutter.width / 2, clientY: y }));
+    const cell = [...document.querySelectorAll(".cm-lineNumbers .cm-gutterElement")]
+      .find((e) => e.textContent === "${lineNumber}" && e.style.visibility !== "hidden");
+    const box = cell.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    document.elementFromPoint(x, y).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: x, clientY: y }));
   })()`);
 }
 
 const breakpointLines = () => js(`window.asmSimulator.editor.breakpointLines()`);
 
-test("clicking the gutter toggles breakpoints", { skip }, async () => {
+test("clicking a line number toggles its breakpoint", { skip }, async () => {
   await js(`window.asmSimulator.editor.source = [".ORIG x3000", "ADD R0, R0, #1", "ADD R0, R0, #2", "HALT", ".END"].join(String.fromCharCode(10))`);
 
-  await clickGutterAt(2);
-  await clickGutterAt(4);
+  await clickLineNumber(2);
+  await clickLineNumber(4);
   assert.deepEqual(await breakpointLines(), [2, 4]);
-  assert.equal(await js(`document.querySelectorAll(".cm-breakpoint-gutter .cm-gutterElement:not([style*=hidden]) .cm-breakpoint").length`), 2);
+  assert.equal(await js(`document.querySelectorAll(".cm-lineNumbers .cm-gutterElement.cm-breakpoint").length`), 2);
 
-  await clickGutterAt(2);
+  await clickLineNumber(2);
   assert.deepEqual(await breakpointLines(), [4]);
 });
 
@@ -134,7 +133,7 @@ test("breakpoints follow their lines while editing", { skip }, async () => {
   assert.deepEqual(await breakpointLines(), [5]);
 
   // Joining line 5 onto line 4 keeps a single breakpoint, on the joined line.
-  await clickGutterAt(4);
+  await clickLineNumber(4);
   await js(`(() => { const v = window.asmSimulator.editor.view; const l = v.state.doc.line(4); v.dispatch({ changes: { from: l.to, to: l.to + 1 } }) })()`);
   assert.deepEqual(await breakpointLines(), [4]);
 });
