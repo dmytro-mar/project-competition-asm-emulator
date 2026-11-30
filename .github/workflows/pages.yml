@@ -1,0 +1,65 @@
+# Checks every push to main, then publishes the built game to GitHub Pages.
+name: Build, test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push replaces an older deploy that has not finished, instead of racing it.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - uses: actions/setup-go@v5.1.0
+        with:
+          go-version: "1.22.0"
+
+      - uses: actions/setup-node@v4.1.0
+        with:
+          node-version: "22"
+
+      - name: Lint
+        run: make lint
+
+      - name: Go tests
+        run: make test
+
+      - name: Build
+        run: make build
+
+      # Ubuntu 24.04 blocks the user namespaces Chrome's sandbox needs, so headless Chrome would not start.
+      - name: Allow Chrome's sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Page tests
+        run: node --test --test-force-exit "test/web/*.test.mjs"
+
+      - uses: actions/upload-pages-artifact@v3.0.1
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: web
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4.0.5
