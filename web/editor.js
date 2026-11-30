@@ -251,7 +251,8 @@ const breakpointNumbers = [
 ];
 
 // onBreakpoints gets the addresses of the breakpoints that can stop the program, whenever they change.
-export function createEditor(parent, { doc = "", onAssemble, onBreakpoints = () => {} }) {
+// onChange is called after every edit of the text.
+export function createEditor(parent, { doc = "", onAssemble, onBreakpoints = () => {}, onChange = () => {} }) {
   const assemble = () => {
     onAssemble();
     return true;
@@ -270,6 +271,10 @@ export function createEditor(parent, { doc = "", onAssemble, onBreakpoints = () 
     onBreakpoints(now);
   });
 
+  const reportChanges = EditorView.updateListener.of((update) => {
+    if (update.docChanged) onChange();
+  });
+
   const view = new EditorView({
     parent,
     state: EditorState.create({
@@ -279,6 +284,7 @@ export function createEditor(parent, { doc = "", onAssemble, onBreakpoints = () 
         lintGutter(),
         breakpointNumbers,
         reportBreakpoints,
+        reportChanges,
         highlightActiveLineGutter(),
         errorLines,
         pcLine,
