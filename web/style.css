@@ -340,8 +340,11 @@ header h1 {
   background: var(--c4);
 }
 
-/* Shop: one list per kind of part; each row is name, effect, then its price or state. */
+/* Shop: a shelf of cards per kind of part, each with its picture, effect, pitch and action. */
 .money {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--px) * 2);
   color: var(--c1);
 }
 
@@ -352,44 +355,72 @@ header h1 {
 
 .shop > .frame {
   width: 100%;
-  max-width: calc(var(--text) * 40);
+  max-width: calc(var(--text) * 60);
 }
 
-/* All kinds share one grid so their columns line up; every cell is as tall as a button. */
 .shop-parts {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: calc(var(--px) * 2) calc(var(--px) * 8);
+  gap: calc(var(--px) * 8);
 }
 
-.shop-kind,
-.shop-part {
-  display: contents;
+.shop-kind {
+  display: grid;
+  gap: calc(var(--px) * 3);
+}
+
+.shop-kind h3,
+.shop-card h4 {
+  margin: 0;
+  font: inherit;
 }
 
 .shop-kind h3 {
-  grid-column: 1 / -1;
-  margin: calc(var(--px) * 4) 0 0;
-  font: inherit;
   color: var(--c1);
 }
 
-.shop-part > * {
-  padding: calc(var(--px) * 3) 0;
-  line-height: 1;
+.shop-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--text) * 17)), 1fr));
+  gap: calc(var(--px) * 4);
 }
 
-.shop-part > :last-child {
+.shop-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr auto;
+  gap: calc(var(--px) * 3) calc(var(--px) * 5);
+  padding: calc(var(--px) * 5);
+  box-shadow: inset 0 0 0 var(--px) var(--c4);
+}
+
+.shop-card.installed {
+  box-shadow: inset 0 0 0 calc(var(--px) * 2) var(--c1);
+}
+
+.shop-art {
+  grid-row: 1 / 4;
+}
+
+.shop-description {
+  margin: 0;
+  line-height: 1.2;
+  color: var(--c1);
+}
+
+.shop-card.locked h4,
+.shop-card.locked .shop-description {
+  color: var(--c2);
+}
+
+.shop-action {
+  grid-column: 1 / -1;
   justify-self: end;
 }
 
-.shop-part > button,
-.shop-part > .shop-installed {
-  padding-inline: calc(var(--px) * 5);
-}
-
 .shop-installed {
+  display: inline-block;
+  padding: calc(var(--px) * 3) calc(var(--px) * 5);
+  line-height: 1;
   background: var(--c1);
   color: var(--c4);
 }

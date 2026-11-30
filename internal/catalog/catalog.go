@@ -42,6 +42,9 @@ type Part struct {
 	Price    int    `json:"price"`
 	Requires string `json:"requires,omitempty"`
 
+	// Description is the shop's sales pitch: what the part changes for the player.
+	Description string `json:"description"`
+
 	ClockHz uint64  `json:"clockHz,omitempty"`
 	Words   int     `json:"words,omitempty"`
 	Display Display `json:"display,omitempty"`
@@ -83,8 +86,8 @@ func Parse(raw []byte) ([]Part, error) {
 	byID := make(map[string]Part, len(file.Parts))
 
 	for _, p := range file.Parts {
-		if p.ID == "" || p.Name == "" {
-			return nil, fmt.Errorf("catalog: part %q needs an id and a name", p.ID)
+		if p.ID == "" || p.Name == "" || p.Description == "" {
+			return nil, fmt.Errorf("catalog: part %q needs an id, a name and a description", p.ID)
 		}
 
 		if _, dup := byID[p.ID]; dup {

@@ -160,7 +160,7 @@ func partList() (map[string]any, error) {
 	list := make([]any, len(parts))
 
 	for i, p := range parts {
-		part := map[string]any{"id": p.ID, "kind": string(p.Kind), "name": p.Name, "price": p.Price, "requires": p.Requires}
+		part := map[string]any{"id": p.ID, "kind": string(p.Kind), "name": p.Name, "price": p.Price, "requires": p.Requires, "description": p.Description}
 
 		switch p.Kind {
 		case catalog.CPU:

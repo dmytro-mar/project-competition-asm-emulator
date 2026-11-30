@@ -1,6 +1,6 @@
 import { createEditor } from "./editor.js";
 import { createRoom } from "./room.js";
-import { addMoney, buy, hertz, install, installedIds, newGame, renderShop } from "./shop.js";
+import { addMoney, buy, hertz, install, installedIds, newGame, renderMoney, renderShop } from "./shop.js";
 
 const SELF_LOOP = 0x0fff;
 const USER_START = 0x3000;
@@ -332,7 +332,7 @@ async function setup(emulator) {
   };
 
   const showGame = () => {
-    document.getElementById("money").textContent = `$${game.money}`;
+    renderMoney(document.getElementById("money"), game);
     renderShop(shopList, game, parts, onShopAction);
   };
 
@@ -352,6 +352,9 @@ async function setup(emulator) {
     addMoney(game, GIFT);
     showGame();
   });
+
+  // The pictures are drawn at the display's scaling, which changes when the window moves screens.
+  window.addEventListener("resize", showGame);
 
   showGame();
   await installParts();

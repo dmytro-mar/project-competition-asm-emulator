@@ -62,6 +62,6 @@ test("owned parts can be swapped back for free", () => {
 test("each part describes its effect", () => {
   assert.deepEqual(
     PARTS.map(effect),
-    ["100 Hz", "1 kHz", "1 MHz", "4096 words", "text only", "colour pixels"],
+    ["100 Hz", "1 kHz", "1 MHz", "4K words", "text only", "colour pixels"],
   );
 });

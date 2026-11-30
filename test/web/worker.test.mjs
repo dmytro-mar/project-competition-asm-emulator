@@ -174,6 +174,7 @@ test("the catalog lists every part with its effect", async () => {
   const cpu = parts.find((p) => p.id === "cpu-1khz");
   assert.equal(cpu.clockHz, 1000);
   assert.equal(cpu.requires, "cpu-100hz");
+  assert.ok(parts.every((p) => p.description.length > 0), "every part has a description");
 });
 
 test("installed parts configure the machine", async () => {

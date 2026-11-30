@@ -2,6 +2,9 @@
 // and the rules are plain functions, so they run (and are tested) without a page; renderShop only
 // draws them.
 
+import { COIN, PART_SPRITES } from "./parts-art.js";
+import { spriteCanvas } from "./sprite.js";
+
 export const KINDS = ["cpu", "ram", "monitor"];
 
 const KIND_TITLES = { cpu: "CPUs", ram: "RAM", monitor: "Monitors" };
@@ -11,7 +14,7 @@ export const hertz = (hz) => (hz >= 1e6 ? `${hz / 1e6} MHz` : hz >= 1000 ? `${hz
 
 export function effect(part) {
   if (part.kind === "cpu") return hertz(part.clockHz);
-  if (part.kind === "ram") return `${part.words} words`;
+  if (part.kind === "ram") return `${part.words / 1024}K words`;
 
   return DISPLAY_NAMES[part.display];
 }
@@ -70,6 +73,10 @@ export function install(game, parts, id) {
 
 export const installedIds = (game) => KINDS.map((kind) => game.installed[kind]);
 
+export function renderMoney(element, game) {
+  element.replaceChildren(spriteCanvas(COIN, 1), ` ${game.money}`);
+}
+
 // onAction(action, id) is called with "buy" or "install" when a part's button is pressed.
 export function renderShop(container, game, parts, onAction) {
   const sections = KINDS.map((kind) => {
@@ -78,11 +85,12 @@ export function renderShop(container, game, parts, onAction) {
 
     const title = document.createElement("h3");
     title.textContent = KIND_TITLES[kind];
-    section.append(title);
 
-    for (const part of parts.filter((p) => p.kind === kind)) {
-      section.append(partRow(game, parts, part, onAction));
-    }
+    const cards = document.createElement("div");
+    cards.className = "shop-cards";
+    cards.append(...parts.filter((p) => p.kind === kind).map((part) => partCard(game, parts, part, onAction)));
+
+    section.append(title, cards);
 
     return section;
   });
@@ -90,23 +98,43 @@ export function renderShop(container, game, parts, onAction) {
   container.replaceChildren(...sections);
 }
 
-function partRow(game, parts, part, onAction) {
-  const row = document.createElement("div");
-  row.className = "shop-part";
-  row.dataset.part = part.id;
+const ART_BOX = [24, 24];
 
-  const name = document.createElement("span");
+const isLocked = (game, part) => Boolean(part.requires) && !game.owned.has(part.requires);
+
+// A locked part shows only its outline, so the next tier stays a surprise until it can be bought.
+const silhouette = (rows) => rows.map((row) => row.replace(/[^.]/g, "4"));
+
+function partCard(game, parts, part, onAction) {
+  const card = document.createElement("article");
+  card.className = "shop-card";
+  card.dataset.part = part.id;
+  card.classList.toggle("installed", game.installed[part.kind] === part.id);
+  card.classList.toggle("locked", isLocked(game, part));
+
+  const rows = PART_SPRITES[part.id] ?? [];
+  const art = spriteCanvas(isLocked(game, part) ? silhouette(rows) : rows, 2, ART_BOX);
+  art.className = "shop-art";
+
+  const name = document.createElement("h4");
   name.textContent = part.name;
 
   const what = document.createElement("span");
   what.className = "muted";
   what.textContent = effect(part);
 
-  row.append(name, what, partAction(game, parts, part, onAction));
+  const description = document.createElement("p");
+  description.className = "shop-description";
+  description.textContent = part.description;
 
-  return row;
+  const action = document.createElement("div");
+  action.className = "shop-action";
+  action.append(partAction(game, parts, part, onAction));
+
+  card.append(art, name, what, description, action);
+
+  return card;
 }
-
 function partAction(game, parts, part, onAction) {
   if (game.installed[part.kind] === part.id) {
     const tag = document.createElement("span");
@@ -129,7 +157,7 @@ function partAction(game, parts, part, onAction) {
 
   const blocker = buyBlocker(game, parts, part.id);
 
-  if (part.requires && !game.owned.has(part.requires)) {
+  if (isLocked(game, part)) {
     const locked = document.createElement("span");
     locked.className = "muted";
     locked.textContent = blocker;

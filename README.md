@@ -170,9 +170,11 @@ The monitor shows video memory on a canvas under the console text, like a termin
 
 ### Shop
 
-The **Shop** tab lists every part in the catalog by kind, with its effect and one action: **Installed**, **Install** for a part already owned, **Buy $N** for the next tier (disabled while the money is short), or which part it needs first. Buying takes the money and installs the part at once; owned parts can be swapped back for free. The balance shows in the header on every tab.
+The **Shop** tab shows every part in the catalog as a card, grouped by kind: its pixel-art picture, name, effect, a short description and one action: **Installed** (the card is framed), **Install** for a part already owned, **Buy $N** for the next tier (disabled while the money is short), or which part it needs first. A part whose previous tier is not owned yet is dimmed and its picture shows only as a silhouette. Buying takes the money and installs the part at once; owned parts can be swapped back for free. The balance shows in the header on every tab.
 
 A new player starts with $0 and the free starters: a 100 Hz CPU, 4K words of RAM and a text terminal. Until challenges pay rewards (Task 4.3), **+$100** hands out money. Progress lasts until the page is reloaded; saving it is Task 5.2.
+
+Descriptions live in `internal/catalog/catalog.json` with the rest of each part. Pictures are 24x24 sprites in `web/parts-art.js`, in the room's palette; `web/sprite.js` draws them and the room's props, each sprite pixel on a whole number of device pixels. `test/web/parts-art.test.mjs` checks that every catalog part has a picture that fits and uses only the palette.
 
 The game state (money, owned parts, the installed part of each kind) is plain data in `web/shop.js`, with its rules as plain functions (`buy`, `install`, `buyBlocker`) that `test/web/shop.test.mjs` runs without a browser. `main.js` sends the installed build to the worker with `install` after every change. Page tests that need better parts get them the way a player would, through `test/web/game.mjs`.
 

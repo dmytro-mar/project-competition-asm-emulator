@@ -2,21 +2,7 @@
 // on one canvas at device resolution, on two whole-pixel grids (the monitor's display and the
 // room's props), so everything stays sharp at any display scaling.
 
-const PALETTE = {
-  0: "#f7f0f5",
-  1: "#decbb7",
-  2: "#8f857d",
-  3: "#5c5552",
-  4: "#433633",
-  // Muted accents, used only by props, so the cactus reads as a cactus.
-  g: "#8a9471",
-  G: "#5f6a50",
-  r: "#9a5a4c",
-  y: "#d9bf7a",
-  a: "#b07a4a",
-};
-
-const colour = (ch) => PALETTE[ch];
+import { colour, sprite, spriteSize } from "./sprite.js";
 
 const SPRITES = {
   saguaro: [
@@ -151,29 +137,6 @@ const STACK = [
 
 const FONT = 11;
 const GLYPH = 7;
-
-const spriteSize = (rows) => [Math.max(...rows.map((r) => r.length)), rows.length];
-
-// Props are drawn at two room pixels per prop pixel and get a one-pixel dark outline, so they
-// stay visible on a desk of the same colour.
-function sprite(ctx, rows, x, y, scale) {
-  ctx.fillStyle = colour("4");
-
-  rows.forEach((row, dy) => {
-    [...row].forEach((ch, dx) => {
-      if (ch !== ".") ctx.fillRect(x + dx * scale - 1, y + dy * scale - 1, scale + 2, scale + 2);
-    });
-  });
-
-  rows.forEach((row, dy) => {
-    [...row].forEach((ch, dx) => {
-      if (ch === ".") return;
-
-      ctx.fillStyle = colour(ch);
-      ctx.fillRect(x + dx * scale, y + dy * scale, scale, scale);
-    });
-  });
-}
 
 // Canvas text is anti-aliased; snapping each pixel to on or off keeps the glyphs on the pixel grid.
 function text(ctx, str, x, y, ink) {
