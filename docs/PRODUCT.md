@@ -82,18 +82,18 @@ All parts together cost $2,220.
 
 | Challenge | Task | Reward |
 |---|---|---|
-| Two lines | Print `Hello,` and `World!` on two lines | $50 |
-| Stairs | Print `1`, `22`, `333`, `4444`, `55555`, one per line (a loop inside a loop) | $80 |
-| Add two digits | Read two digit keys and print their sum | $100 |
-| Shout | Read a line and print it in uppercase | $150 |
-| Reverse | Read a word and print it backwards | $200 |
-| Red square | Draw a 10×10 red square at (20, 30); needs a pixel monitor | $300 |
+| Two lines | Print `Hello,` and `World!` on two lines | $100 |
+| Stairs | Print `1`, `22`, `333`, `4444`, `55555`, one per line (a loop inside a loop) | $200 |
+| Add two digits | Read two digit keys and print their sum | $250 |
+| Shout | Read a line and print it in uppercase | $350 |
+| Reverse | Read a word and print it backwards | $500 |
+| Red square | Draw a 10×10 red square at (20, 30); needs a pixel monitor | $750 |
 
-Together with the starting money, the challenges pay $980.
+Together with the starting money, the challenges pay $2,250: enough to buy every part.
 
 ## How to win
 
-There is no end screen yet. The goal is to **solve every challenge**; along the way you choose how to spend the $980: for example a pixel monitor for the Red square, more speed to watch animations like the Bouncing ball sample smoothly, or more RAM for bigger programs. Owning every part needs more challenges than the game has today (see [Economy](ECONOMY.md)).
+There is no end screen yet. The goal is to **solve every challenge and build the full PC**: the six rewards pay for every part, with the last one buying the Turbo 1M CPU. Along the way you choose the order: for example a pixel monitor early for the drawing samples and the Red square, or speed first to watch animations like the Bouncing ball smoothly (see [Economy](ECONOMY.md)).
 
 ## Samples to learn from
 

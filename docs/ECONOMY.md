@@ -13,13 +13,13 @@ Two economies matter: the **in-game** one (how a player earns and spends money, 
 | Source | Amount |
 |---|---|
 | Starting money | $100 |
-| Two lines | $50 |
-| Stairs | $80 |
-| Add two digits | $100 |
-| Shout | $150 |
-| Reverse | $200 |
-| Red square | $300 |
-| **Total available today** | **$980** |
+| Two lines | $100 |
+| Stairs | $200 |
+| Add two digits | $250 |
+| Shout | $350 |
+| Reverse | $500 |
+| Red square | $750 |
+| **Total** | **$2,250** |
 
 ### Prices
 
@@ -34,17 +34,17 @@ Each tier costs about 2.5–3 times the one before it, so early upgrades come qu
 
 ### What a player buys, and when
 
-Rewards grow with difficulty, and the hardest challenge (Red square, $300) needs a pixel monitor ($100), so the first real decision is whether to save for the monitor or buy speed. A typical run, solving in order:
+Rewards grow with difficulty, and the last challenge (Red square, $750) needs a pixel monitor ($100), so the first real decision is whether to buy the monitor early or buy speed. A typical run, solving in order, ends with the whole shop bought:
 
-| After | Money in hand (before spending) | A sensible purchase |
-|---|---|---|
-| Start | $100 | Tick 1K CPU ($40): watching programs at 1 kHz instead of 100 Hz |
-| Two lines | $110 | Mono screen ($100): pixels for the drawing samples and the last challenge |
-| Stairs | $90 | 8K RAM ($60) |
-| Add two digits | $130 | Tock 10K CPU ($120) |
-| Shout | $160 | 16K RAM ($150) |
-| Reverse | $210 | saved |
-| Red square | $510 | Colour screen ($250); $260 left towards Pulse 100K ($300) |
+| After | Money in hand | Purchase | Left |
+|---|---|---|---|
+| Start | $100 | Tick 1K CPU ($40): programs at 1 kHz instead of 100 Hz | $60 |
+| Two lines | $160 | Mono screen ($100): pixels for the drawing samples and the last challenge | $60 |
+| Stairs | $260 | 8K RAM ($60), Tock 10K CPU ($120) | $80 |
+| Add two digits | $330 | Colour screen ($250) | $80 |
+| Shout | $430 | 16K RAM ($150) | $280 |
+| Reverse | $780 | Pulse 100K CPU ($300), 36K RAM bank ($400) | $80 |
+| Red square | $830 | Turbo 1M CPU ($800): the last part | $30 |
 
 ### How long it lasts
 
@@ -62,13 +62,15 @@ Estimated playing time for a student who has seen the basics of LC-3 (assumption
 
 Add 30–60 minutes for exploring the samples, the debugger and the Computer screen.
 
-### Balance: what is not right yet
+### Balance
 
-The $980 on offer buys **44%** of the $2,220 parts. The Turbo 1M CPU ($800) and the 36K RAM bank ($400) are out of reach, and after the last challenge there is nothing left to earn. This is deliberate for now (prices were kept as designed) and is the main thing to fix with content:
+The starting $100 and the six rewards add up to **$2,250**, and every part together costs **$2,220**, so solving every challenge buys the whole shop with $30 to spare. Rewards rise faster than tier prices (from $100 to $750, against $40 to $800 for parts), so each new challenge unlocks a bigger upgrade, and the last one pays for the Turbo 1M: the finished PC is the reward for finishing the game. `test/web/shop.test.mjs` reads both data files and fails if a later change to prices or rewards breaks this.
 
-- **More challenges.** About 12 more, with rewards rising from $100 to $300 (around $1,300 in total), would fund the whole tree after about 18 challenges and 5–7 hours of play.
-- **Challenges that need the hardware.** Tasks that only finish within a time budget at a given clock speed, or need more than 8K words of memory, would make the expensive CPUs and RAM useful rather than cosmetic. Today checks ignore the CPU speed.
-- **Optional bonus goals** (fewer instructions, smaller program) paying extra once, to reward mastery without farming.
+What is still open:
+
+- **The CPU does not matter for challenges.** Checks run as fast as possible, so a faster CPU only makes programs on the Computer screen run faster. Challenges that must finish within a time budget at a given clock would make speed a real requirement.
+- **Nothing to earn after the last challenge.** More challenges (for example course packs, below) need prices or new parts to keep spending meaningful.
+- **Optional bonus goals** (fewer instructions, smaller program), paying extra once, would reward mastery without farming.
 
 ## Monetisation
 

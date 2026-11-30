@@ -234,7 +234,7 @@ The monitor shows video memory on a canvas under the console text, like a termin
 
 The **Shop** tab shows every part in the catalog as a card, grouped by kind: its pixel-art picture, name, effect, a short description and one action: **Installed** (the card is framed), **Install** for a part already owned, **Buy $N** for the next tier (disabled while the money is short), or which part it needs first. A part whose previous tier is not owned yet is dimmed and its picture shows only as a silhouette. Buying takes the money and installs the part at once; owned parts can be swapped back for free. The balance shows in the header on every tab.
 
-A new player starts with $100, enough for a first upgrade, and the free starters: a 100 Hz CPU, 4K words of RAM and a text terminal. More money comes only from [challenges](#challenges-tab); their rewards do not yet cover every part, which is left for balancing. Page tests that need the top parts get money through `window.asmSimulator.giveMoney`.
+A new player starts with $100, enough for a first upgrade, and the free starters: a 100 Hz CPU, 4K words of RAM and a text terminal. More money comes only from [challenges](#challenges-tab); the starting money and all rewards ($2,250) cover every part ($2,220), which `test/web/shop.test.mjs` checks against the data files. Page tests that need the top parts get money through `window.asmSimulator.giveMoney`.
 
 Progress (money, owned and installed parts, solved challenges, each challenge's draft and the editor text) is saved in `localStorage` after every change, and typing is saved half a second after it pauses. `web/save.js` turns the game into JSON and back; restoring checks every field against the current catalog and challenges, so a save that is damaged, from another version or edited by hand is ignored with a notice and the game starts fresh. When storage is blocked (some private windows), the game runs without saving. **Reset progress** in the Shop deletes the save after asking.
 
@@ -270,7 +270,7 @@ The PC parts a player can buy are listed in `internal/catalog/catalog.json`, emb
 | ram | 4K, 8K, 16K, 36K words | `words`: user memory installed from x3000 (36K reaches xBFFF, just below video memory) |
 | monitor | Text terminal, Mono screen, Colour screen | `display`: `text`, `mono` or `colour` |
 
-The loader rejects unknown kinds or fields, parts without exactly their kind's effect, duplicate ids, requirements that are missing, of another kind or circular, and any kind without exactly one free starter (the part a new player begins with). Prices and rewards still need balancing against each other.
+The loader rejects unknown kinds or fields, parts without exactly their kind's effect, duplicate ids, requirements that are missing, of another kind or circular, and any kind without exactly one free starter (the part a new player begins with).
 
 What the parts do to the emulator:
 
@@ -284,12 +284,12 @@ What the parts do to the emulator:
 
 | Challenge | Checks | Reward |
 |---|---|---|
-| Two lines | prints `Hello,` and `World!` on two lines | $50 |
-| Stairs | prints `1`, `22`, `333`, `4444`, `55555` on five lines (a loop in a loop) | $80 |
-| Add two digits | reads two digits with GETC, prints their sum | $100 |
-| Shout | echoes a line in uppercase | $150 |
-| Reverse | prints a word backwards | $200 |
-| Red square | draws a 10x10 red square at (20, 30) | $300 |
+| Two lines | prints `Hello,` and `World!` on two lines | $100 |
+| Stairs | prints `1`, `22`, `333`, `4444`, `55555` on five lines (a loop in a loop) | $200 |
+| Add two digits | reads two digits with GETC, prints their sum | $250 |
+| Shout | echoes a line in uppercase | $350 |
+| Reverse | prints a word backwards | $500 |
+| Red square | draws a 10x10 red square at (20, 30) | $750 |
 
 `challenge.Check` runs each case on a fresh machine with the OS and the player's installed RAM and monitor, never the one on the Computer screen, so checking does not disturb a running program. The clock is left out: checks run as fast as they can. A case fails when the result differs, the program stops with an error, waits for a key after the input runs out, or runs past 2,000,000 instructions. A challenge marked `needsPixels` fails on a text terminal. The loader rejects duplicate ids, missing text, rewards of 0 or less, cases that check nothing or a square off the screen, and starters that are missing or do not assemble. `testdata/` has a correct and a wrong solution for every challenge, and the tests check that each passes or fails as it should, and that no starter passes untouched.
 
