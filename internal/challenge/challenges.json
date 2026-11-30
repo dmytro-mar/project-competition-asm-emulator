@@ -4,21 +4,21 @@
       "id": "two-lines",
       "title": "Two lines",
       "task": "Print two strings with a newline between them: Hello, on the first line and World! on the second.",
-      "reward": 50,
+      "reward": 100,
       "cases": [{ "output": "Hello,\nWorld!" }]
     },
     {
       "id": "stairs",
       "title": "Stairs",
       "task": "Print a staircase of digits, one row per line: 1, 22, 333, 4444, 55555. Row n prints the digit n, n times, so use a loop inside a loop.",
-      "reward": 80,
+      "reward": 200,
       "cases": [{ "output": "1\n22\n333\n4444\n55555" }]
     },
     {
       "id": "add-digits",
       "title": "Add two digits",
       "task": "Read two digit keys with GETC and print their sum as one digit. The sum is never above 9. Print nothing else: GETC does not echo, so do not print the keys.",
-      "reward": 100,
+      "reward": 250,
       "cases": [
         { "input": "34", "output": "7" },
         { "input": "00", "output": "0" },
@@ -30,7 +30,7 @@
       "id": "shout",
       "title": "Shout",
       "task": "Read keys until Enter and print them back with every lowercase letter in uppercase. Other keys stay as they are; do not print the Enter.",
-      "reward": 150,
+      "reward": 350,
       "cases": [
         { "input": "hello\n", "output": "HELLO" },
         { "input": "Hi, LC-3!\n", "output": "HI, LC-3!" },
@@ -42,7 +42,7 @@
       "id": "reverse",
       "title": "Reverse",
       "task": "Read a word ended by Enter (at most 30 keys) and print it backwards. Print nothing while reading.",
-      "reward": 200,
+      "reward": 500,
       "cases": [
         { "input": "stressed\n", "output": "desserts" },
         { "input": "a\n", "output": "a" },
@@ -54,7 +54,7 @@
       "id": "red-square",
       "title": "Red square",
       "task": "Draw a filled 10x10 square in red (x7C00) with its top-left corner at x=20, y=30. Every other pixel stays black. Needs a monitor with pixels.",
-      "reward": 300,
+      "reward": 750,
       "needsPixels": true,
       "cases": [{ "square": { "x": 20, "y": 30, "size": 10, "colour": 31744 } }]
     }

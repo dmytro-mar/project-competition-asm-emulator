@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -79,4 +80,15 @@ test("a challenge pays its reward only once", () => {
 
   assert.equal(game.money, 200);
   assert.deepEqual([...game.solved], ["two-lines", "shout"]);
+});
+
+test("solving every challenge pays for every part", () => {
+  const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+  const parts = read("../../internal/catalog/catalog.json").parts;
+  const challenges = read("../../internal/challenge/challenges.json").challenges;
+
+  const earned = STARTING_MONEY + challenges.reduce((sum, c) => sum + c.reward, 0);
+  const shop = parts.reduce((sum, p) => sum + p.price, 0);
+
+  assert.ok(earned >= shop, `$${earned} from the start and all challenges, $${shop} for every part`);
 });

@@ -35,7 +35,7 @@ A browser game where you build a retro PC and program it in real LC-3 assembly. 
            .END
    ```
 
-   The check passes and pays $50; the balance in the header becomes $150.
+   The check passes and pays $100; the balance in the header becomes $200.
 4. Open **Shop** and buy the **Mono screen** ($100). Back on the Workbench, pick the *Drawing pixels* sample, press **Run** and look at the Computer tab: the program now draws.
 5. Reload the page: money, parts and the solved challenge are still there.
 
@@ -64,7 +64,6 @@ Details: [How it was tested](TECHNICAL.md#how-it-was-tested).
 
 ## Known limitations
 
-- **The economy is not balanced yet.** The starting money and all rewards add up to $980, while all parts cost $2,220: the top CPU and RAM cannot be bought, and nothing is left to earn after the sixth challenge. The fix (more challenges, and challenges that need the hardware) is described in [ECONOMY.md](ECONOMY.md#balance-what-is-not-right-yet).
 - **CPU speed does not matter for challenges.** Checks run as fast as possible, so faster CPUs only make programs on the Computer screen run faster.
 - **Only 6 challenges**, about 1.5–2.5 hours of play, and no end screen.
 - **Progress lives in one browser.** There are no accounts, so it does not move between devices, and clearing site data deletes it. A player can edit the save by hand; restoring still enforces the rules.
