@@ -23,6 +23,7 @@ export async function launch({ width = 1400, height = 1000, scale = 1 } = {}) {
     "--disable-gpu",
     "--hide-scrollbars",
     "--no-first-run",
+    "--disable-breakpad",
     "--remote-debugging-port=0",
     `--user-data-dir=${profile}`,
     "about:blank",
@@ -127,8 +128,14 @@ export async function launch({ width = 1400, height = 1000, scale = 1 } = {}) {
       proc.kill();
       await new Promise((resolve) => proc.once("exit", resolve));
 
-      // On Windows Chrome's helper processes can hold profile files for a moment after it exits.
-      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      // Chrome's helper processes can keep writing to the profile for a moment after it exits (on
+      // Windows they hold files, on Linux they add them). A leftover temporary folder is harmless,
+      // so failing to remove it must not fail the test.
+      try {
+        rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      } catch {
+        // The system's temporary folder is cleaned up eventually.
+      }
     },
   };
 }
