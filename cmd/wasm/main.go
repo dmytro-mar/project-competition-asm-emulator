@@ -21,7 +21,7 @@ import (
 	"github.com/dmytro-mar/project-competition/internal/runner"
 )
 
-const version = "0.15.0"
+const version = "0.16.0"
 
 func main() {
 	m := lc3.New()

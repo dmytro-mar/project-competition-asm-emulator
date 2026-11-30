@@ -247,3 +247,20 @@ test("programs load only into user RAM, never over the OS", async () => {
   assert.ok(lastSnapshot().state.halted && !lastSnapshot().state.error, "the OS still works after the refused loads");
   assert.equal(outputSince(mark), "ok\n");
 });
+
+test("an endless loop at full speed still pauses at once", async () => {
+  await call("install", { parts: ["cpu-1mhz", "ram-36k", "monitor-colour"] });
+  await call("loadAsm", { source: ".ORIG x3000\nLOOP BR LOOP\n.END" });
+  await call("reset");
+  await call("setClock", { hz: 1000000 });
+  await call("start");
+  await sleep(300);
+
+  const asked = Date.now();
+  await call("pause");
+  const took = Date.now() - asked;
+
+  assert.ok(took < 100, `pause took ${took} ms`);
+  assert.equal(lastSnapshot().running, false);
+  assert.ok(lastSnapshot().state.steps > 1000, "the loop really ran");
+});

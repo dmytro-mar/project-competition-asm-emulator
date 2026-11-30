@@ -1,6 +1,7 @@
 import { renderChallenges, renderResults } from "./challenges.js";
 import { createEditor } from "./editor.js";
 import { createRoom } from "./room.js";
+import { clearSave, readSave, restore, serialize, writeSave } from "./save.js";
 import { addMoney, buy, claimReward, hertz, install, installedIds, newGame, renderMoney, renderShop } from "./shop.js";
 
 const SELF_LOOP = 0x0fff;
@@ -22,6 +23,9 @@ const MEMORY_ROWS = 64;
 // The clock speeds offered; only those up to the installed CPU's speed are listed.
 const CLOCK_SPEEDS = [10, 100, 1000, 10000, 100000, 1000000];
 const DEFAULT_HZ = 1000;
+
+// Typing saves once the player pauses, rather than on every key.
+const SAVE_DELAY_MS = 500;
 
 const hex = (n) => "x" + n.toString(16).toUpperCase().padStart(4, "0");
 
@@ -225,9 +229,13 @@ async function setup(emulator) {
     return true;
   };
 
+  // Saving needs the game, which is only loaded later; until then edits have nothing to save.
+  let onEdit = () => {};
+
   const editor = createEditor(document.getElementById("editor"), {
     onAssemble: command(assemble),
     onBreakpoints: (addresses) => command(() => emulator.setBreakpoints(addresses))(),
+    onChange: () => onEdit(),
   });
 
   const address = document.getElementById("address");
@@ -306,10 +314,27 @@ async function setup(emulator) {
     }),
   );
 
-  editor.source = samples[0].source;
-
   const parts = await emulator.catalog();
-  const game = newGame(parts);
+  const challenges = await emulator.challenges();
+
+  let game = newGame(parts);
+  let drafts = new Map();
+  let source = samples[0].source;
+  let notice = "";
+
+  const saved = readSave();
+
+  if (saved) {
+    try {
+      ({ game, drafts, source } = restore(saved, parts, challenges));
+      source ??= samples[0].source;
+    } catch (err) {
+      notice = `Saved progress could not be read (${err.message}), so the game starts fresh.`;
+    }
+  }
+
+  editor.source = source;
+
   const shopList = document.getElementById("shop-parts");
 
   const showClockOptions = (maxHz) => {
@@ -331,9 +356,30 @@ async function setup(emulator) {
     document.getElementById("room").classList.toggle("text-display", monitor.display === "text");
   };
 
+  // The open challenge's draft is the editor itself, so it is saved from there.
+  let active = null;
+  let saveTimer = null;
+  let resetting = false;
+
+  const saveProgress = () => {
+    clearTimeout(saveTimer);
+    if (resetting) return;
+
+    const all = new Map(drafts);
+    if (active) all.set(active.id, editor.source);
+
+    writeSave(serialize(game, all, editor.source));
+  };
+
+  onEdit = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveProgress, SAVE_DELAY_MS);
+  };
+
   const showGame = () => {
     renderMoney(document.getElementById("money"), game);
     renderShop(shopList, game, parts, onShopAction);
+    saveProgress();
   };
 
   // The game state changes first and the emulator follows; if it refused the build, the error shows
@@ -351,14 +397,9 @@ async function setup(emulator) {
   // The pictures are drawn at the display's scaling, which changes when the window moves screens.
   window.addEventListener("resize", showGame);
 
-  const challenges = await emulator.challenges();
   const challengeList = document.getElementById("challenge-list");
   const bar = document.getElementById("challenge-bar");
   const results = document.getElementById("check-results");
-
-  // Each challenge keeps its own draft while the player tries others.
-  const drafts = new Map();
-  let active = null;
 
   const showChallenges = () => renderChallenges(challengeList, challenges, game, startChallenge);
 
@@ -368,6 +409,7 @@ async function setup(emulator) {
     active = null;
     bar.hidden = true;
     results.replaceChildren();
+    saveProgress();
   };
 
   function startChallenge(challenge) {
@@ -405,10 +447,22 @@ async function setup(emulator) {
     showGame();
   };
 
+  document.getElementById("reset-progress").addEventListener("click", () => {
+    if (!window.confirm("Delete all progress: money, parts, solved challenges and saved code?")) return;
+
+    resetting = true;
+    clearSave();
+    window.location.reload();
+  });
+
+  // A save would be lost on reload if typing had not paused long enough to write it yet.
+  window.addEventListener("pagehide", saveProgress);
+
   showChallenges();
   showGame();
   await installParts();
   await assemble();
+  showError(notice);
 }
 
 setupTabs();
