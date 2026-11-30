@@ -8,6 +8,7 @@ A browser game where you build a retro PC and program it in real LC-3 assembly. 
 |---|---|
 | Play (GitHub Pages) | https://dmytro-mar.github.io/project-competition-asm-emulator/ |
 | Code | https://github.com/dmytro-mar/project-competition-asm-emulator |
+| Overview (slides with speaker notes) | https://drive.google.com/file/d/1pXTH9hKcoGNdx5Q042Zs3Sdy0mhDcKbV/view |
 | Run locally | [README](../README.md#run-it-locally-about-10-minutes) |
 | Product description | [PRODUCT.md](PRODUCT.md) |
 | Technical documentation | [TECHNICAL.md](TECHNICAL.md) |
