@@ -445,7 +445,9 @@ BYE     .STRINGZ "Bye"
 }
 
 func TestTextOnlyDisplayNeverOpensAPopup(t *testing.T) {
-	m := lc3.NewWithDisplay(false)
+	m := lc3.New()
+	lc3.SetDisplay(m, lc3.TextDisplay)
+
 	if err := bios.Install(m); err != nil {
 		t.Fatal(err)
 	}

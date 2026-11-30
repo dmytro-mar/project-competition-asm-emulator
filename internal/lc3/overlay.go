@@ -18,6 +18,9 @@ const (
 	textTop   = 2
 
 	popupInk = 0x7FFF
+
+	// The palette's lightest colour, #f7f0f5, as near as 15-bit RGB gets.
+	monoInk = 0x7BDE
 )
 
 // font is the display's character generator: 3x5 glyphs, with a sixth row for descenders.
@@ -69,6 +72,18 @@ var font = func() map[byte][]string {
 // popup is drawn into the published frame only, never into video memory, so programs that
 // read pixels back still see their own picture under it.
 func ComposeScreen(m *machine.Machine, frame []uint32) {
+	ink := uint32(popupInk)
+
+	if b, ok := m.Memory.(*bus); ok && b.display == MonoDisplay {
+		ink = monoInk
+
+		for i, w := range frame {
+			if w != 0 {
+				frame[i] = monoInk
+			}
+		}
+	}
+
 	if m.Memory.Read(OVCR)&OverlayShown == 0 {
 		return
 	}
@@ -81,7 +96,7 @@ func ComposeScreen(m *machine.Machine, frame []uint32) {
 		for x := range ScreenWidth {
 			edge := y == 0 || y == boxHeight-1 || x == 0 || x == ScreenWidth-1
 			if edge {
-				set(x, y, popupInk)
+				set(x, y, ink)
 			} else {
 				set(x, y, 0)
 			}
@@ -98,7 +113,7 @@ func ComposeScreen(m *machine.Machine, frame []uint32) {
 			for gy, line := range font[byte(code)] {
 				for gx, dot := range line {
 					if dot == '#' {
-						set(textLeft+col*cellW+gx, textTop+row*cellH+gy, popupInk)
+						set(textLeft+col*cellW+gx, textTop+row*cellH+gy, ink)
 					}
 				}
 			}

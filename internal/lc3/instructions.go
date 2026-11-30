@@ -37,7 +37,7 @@ const (
 	TrapDrawPixel = 0x26
 )
 
-func (CPU) Execute(m *machine.Machine, word uint32) error {
+func execute(m *machine.Machine, word uint32) error {
 	dr := bits(word, 11, 9)
 	sr1 := bits(word, 8, 6)
 	off9 := signExtend(bits(word, 8, 0), 9)

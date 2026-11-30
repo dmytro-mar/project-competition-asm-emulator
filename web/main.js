@@ -1,5 +1,6 @@
 import { createEditor } from "./editor.js";
 import { createRoom } from "./room.js";
+import { addMoney, buy, hertz, install, installedIds, newGame, renderShop } from "./shop.js";
 
 const SELF_LOOP = 0x0fff;
 const USER_START = 0x3000;
@@ -16,6 +17,13 @@ const FOLLOW_HZ = 100;
 
 // Enough rows to see around an address; the program itself is shown whole after assembling.
 const MEMORY_ROWS = 64;
+
+// The clock speeds offered; only those up to the installed CPU's speed are listed.
+const CLOCK_SPEEDS = [10, 100, 1000, 10000, 100000, 1000000];
+const DEFAULT_HZ = 1000;
+
+// Until challenges pay rewards, the shop has a button that hands out money.
+const GIFT = 100;
 
 const hex = (n) => "x" + n.toString(16).toUpperCase().padStart(4, "0");
 
@@ -192,7 +200,11 @@ async function setup(emulator) {
     try {
       result = await emulator.loadAsm(editor.source);
     } catch (err) {
-      if (!err.errors) throw err;
+      // Assembled source can still fail to load, for example when it does not fit the installed RAM.
+      if (!err.errors?.length) {
+        assembled.textContent = "nothing loaded";
+        throw err;
+      }
 
       showAssemblyErrors(err.errors);
       assembled.textContent = `${err.errors.length} error${err.errors.length === 1 ? "" : "s"}, nothing loaded`;
@@ -296,7 +308,53 @@ async function setup(emulator) {
 
   editor.source = samples[0].source;
 
-  await emulator.setClock(Number(clock.value));
+  const parts = await emulator.catalog();
+  const game = newGame(parts);
+  const shopList = document.getElementById("shop-parts");
+
+  const showClockOptions = (maxHz) => {
+    const wanted = Number(clock.value) || DEFAULT_HZ;
+    const allowed = CLOCK_SPEEDS.filter((hz) => hz <= maxHz);
+
+    clock.replaceChildren(...allowed.map((hz) => new Option(hertz(hz), hz)));
+    clock.value = String(allowed.includes(wanted) ? wanted : allowed.at(-1));
+  };
+
+  const installParts = async () => {
+    const ids = installedIds(game);
+    const [cpu, , monitor] = ids.map((id) => parts.find((p) => p.id === id));
+
+    await emulator.install(ids);
+
+    showClockOptions(cpu.clockHz);
+    await emulator.setClock(Number(clock.value));
+    document.getElementById("room").classList.toggle("text-display", monitor.display === "text");
+  };
+
+  const showGame = () => {
+    document.getElementById("money").textContent = `$${game.money}`;
+    renderShop(shopList, game, parts, onShopAction);
+  };
+
+  // The game state changes first and the emulator follows; if it refused the build, the error shows
+  // like any other, and the shop still reflects what the player paid for.
+  function onShopAction(action, id) {
+    command(async () => {
+      if (action === "buy") buy(game, parts, id);
+      else install(game, parts, id);
+
+      showGame();
+      await installParts();
+    })();
+  }
+
+  document.getElementById("earn").addEventListener("click", () => {
+    addMoney(game, GIFT);
+    showGame();
+  });
+
+  showGame();
+  await installParts();
   await assemble();
 }
 

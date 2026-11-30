@@ -340,6 +340,70 @@ header h1 {
   background: var(--c4);
 }
 
+/* Shop: one list per kind of part; each row is name, effect, then its price or state. */
+.money {
+  color: var(--c1);
+}
+
+.shop {
+  display: grid;
+  justify-items: center;
+}
+
+.shop > .frame {
+  width: 100%;
+  max-width: calc(var(--text) * 40);
+}
+
+/* All kinds share one grid so their columns line up; every cell is as tall as a button. */
+.shop-parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: calc(var(--px) * 2) calc(var(--px) * 8);
+}
+
+.shop-kind,
+.shop-part {
+  display: contents;
+}
+
+.shop-kind h3 {
+  grid-column: 1 / -1;
+  margin: calc(var(--px) * 4) 0 0;
+  font: inherit;
+  color: var(--c1);
+}
+
+.shop-part > * {
+  padding: calc(var(--px) * 3) 0;
+  line-height: 1;
+}
+
+.shop-part > :last-child {
+  justify-self: end;
+}
+
+.shop-part > button,
+.shop-part > .shop-installed {
+  padding-inline: calc(var(--px) * 5);
+}
+
+.shop-installed {
+  background: var(--c1);
+  color: var(--c4);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* A text terminal has no picture, only the console. */
+.room.text-display .room-video {
+  visibility: hidden;
+}
+
 #log[aria-pressed="true"] {
   background: var(--c1);
   color: var(--c4);

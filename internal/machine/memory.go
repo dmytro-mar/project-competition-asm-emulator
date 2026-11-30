@@ -12,6 +12,12 @@ type RAMWriter interface {
 	WriteRAM(addr, value uint32)
 }
 
+// LoadChecker is implemented by memories that are not fully populated, so loading a program into
+// a missing part fails up front.
+type LoadChecker interface {
+	CheckLoad(origin uint32, count int) error
+}
+
 type Memory16 struct {
 	words []uint16
 }

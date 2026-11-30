@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { browserPath, launch } from "./browser.mjs";
 import { serve } from "./server.mjs";
+import { buyEverything, installPart } from "./game.mjs";
 
 const skip = browserPath ? false : "no Chrome or Edge installed";
 
@@ -46,6 +47,40 @@ test("loads the first sample into the editor", { skip }, async () => {
   assert.equal(await js(`document.getElementById("sample").options.length`), 8);
   assert.match(await js(`window.asmSimulator.editor.source`), /^; Hello world/);
   assert.ok(await js(`document.querySelectorAll(".cm-lineNumbers .cm-gutterElement").length > 5`));
+  assert.deepEqual(browser.consoleErrors, []);
+});
+
+const clockOptions = () => js(`[...document.getElementById("clock").options].map((o) => o.textContent)`);
+const money = () => js(`document.getElementById("money").textContent`);
+const isInstalled = (id) => js(`document.querySelector('[data-part="${id}"] .shop-installed') !== null`);
+
+test("a new player starts with no money and the starter parts", { skip }, async () => {
+  assert.equal(await money(), "$0");
+
+  for (const id of ["cpu-100hz", "ram-4k", "monitor-text"]) assert.ok(await isInstalled(id), `${id} installed`);
+
+  assert.deepEqual(await clockOptions(), ["10 Hz", "100 Hz"]);
+  assert.ok(await js(`document.getElementById("room").classList.contains("text-display")`));
+  assert.ok(await js(`document.querySelector('[data-buy="cpu-1khz"]').disabled`), "too expensive for now");
+  assert.equal(await js(`document.querySelector('[data-part="cpu-10khz"]').lastChild.textContent`), "needs Tick 1K");
+});
+
+test("bought parts are installed and owned ones can be swapped back", { skip }, async () => {
+  await js(`document.getElementById("earn").click()`);
+  assert.equal(await money(), "$100");
+
+  await js(`document.querySelector('[data-buy="cpu-1khz"]').click()`);
+  await until(`document.getElementById("clock").options.length === 3`);
+  assert.equal(await money(), "$60");
+  assert.ok(await isInstalled("cpu-1khz"));
+
+  await installPart(browser, "cpu-100hz");
+  await until(`document.getElementById("clock").options.length === 2`);
+  assert.equal(await money(), "$60", "swapping costs nothing");
+
+  await buyEverything(browser);
+  assert.ok(!(await js(`document.getElementById("room").classList.contains("text-display")`)));
+  assert.deepEqual(await clockOptions(), ["10 Hz", "100 Hz", "1 kHz", "10 kHz", "100 kHz", "1 MHz"]);
   assert.deepEqual(browser.consoleErrors, []);
 });
 
@@ -165,7 +200,7 @@ const videoPixel = (x, y) =>
   js(`[...document.querySelector(".room-video").getContext("2d").getImageData(${x}, ${y}, 1, 1).data.slice(0, 3)]`);
 
 test("video memory is drawn on the monitor", { skip }, async () => {
-  await js(`document.getElementById("clock").value = "0"; document.getElementById("clock").dispatchEvent(new Event("change"))`);
+  await js(`document.getElementById("clock").value = "1000000"; document.getElementById("clock").dispatchEvent(new Event("change"))`);
   await pickSample("drawing", "; Drawing");
 
   // Reset blanks the screen, which shows in the screen's own dark colour.
@@ -224,5 +259,35 @@ test("keys typed on the computer screen reach the program", { skip }, async () =
   await type("q");
   await until(`document.getElementById("console").textContent.includes("Bye.")`);
   await js(`document.getElementById("tab-workbench").click()`);
+  assert.deepEqual(browser.consoleErrors, []);
+});
+
+test("a text terminal keeps the output on the screen", { skip }, async () => {
+  await installPart(browser, "monitor-text");
+  await until(`document.getElementById("room").classList.contains("text-display")`);
+  await js(`document.getElementById("clock").value = "1000000"; document.getElementById("clock").dispatchEvent(new Event("change"))`);
+  await pickSample("drawing", "; Drawing");
+
+  await js(`document.getElementById("tab-computer").click(); document.getElementById("start").click()`);
+  await until(`document.getElementById("console").textContent.includes("Drawn.")`);
+
+  assert.equal(await js(`getComputedStyle(document.querySelector(".room-video")).visibility`), "hidden");
+  assert.equal(await js(`getComputedStyle(document.getElementById("console")).visibility`), "visible");
+
+  await js(`document.getElementById("tab-workbench").click()`);
+  await installPart(browser, "monitor-colour");
+  await until(`!document.getElementById("room").classList.contains("text-display")`);
+});
+
+test("a program too big for the installed RAM is refused", { skip }, async () => {
+  await installPart(browser, "ram-4k");
+  await assembleSource(".ORIG x3000\n.BLKW x1001\n.END");
+  await until(`document.getElementById("error").textContent !== ""`);
+
+  assert.match(await js(`document.getElementById("error").textContent`), /does not fit: only 4096 words/);
+
+  await installPart(browser, "ram-36k");
+  await assembleSource(".ORIG x3000\n.BLKW x1001\n.END");
+  await until(`document.getElementById("assembled").textContent.startsWith("Assembled")`);
   assert.deepEqual(browser.consoleErrors, []);
 });

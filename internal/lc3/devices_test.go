@@ -1,6 +1,7 @@
 package lc3_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/dmytro-mar/project-competition/internal/lc3"
@@ -158,7 +159,8 @@ func TestDisplayReportsDrawingSinceReset(t *testing.T) {
 }
 
 func TestTextOnlyDisplayNeverReportsDrawing(t *testing.T) {
-	m := lc3.NewWithDisplay(false)
+	m := lc3.New()
+	lc3.SetDisplay(m, lc3.TextDisplay)
 
 	m.Regs[1] = 0x7FFF
 	device(t, m, sti(1, 0), lc3.VideoStart)
@@ -247,5 +249,137 @@ func TestResetClearsThePopup(t *testing.T) {
 
 	if m.Memory.Read(lc3.OVCR) != 0 || m.Memory.Read(lc3.OverlayStart+3) != 0 {
 		t.Fatal("reset left the popup")
+	}
+}
+
+func TestMissingRAMHaltsWithAnError(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		instr uint32
+	}{
+		{"read", ldi(0, 0)},
+		{"write", sti(0, 0)},
+	} {
+		m := lc3.New()
+		lc3.SetRAM(m, 4096)
+
+		m.PC = lc3.ResetPC
+		m.Memory.Write(lc3.ResetPC, tc.instr)
+		m.Memory.Write(lc3.ResetPC+1, 0x4000)
+
+		err := m.Step()
+		if err == nil || !strings.Contains(err.Error(), "no RAM at x4000: only 4096 words (x3000-x3FFF) are installed") || !m.Halted {
+			t.Fatalf("%s past the RAM: err = %v, halted = %v", tc.name, err, m.Halted)
+		}
+	}
+}
+
+func TestInstalledRAMOSAndDevicesStillWork(t *testing.T) {
+	m := lc3.New()
+	lc3.SetRAM(m, 4096)
+
+	for _, addr := range []uint32{0x3FFF, 0x0200, lc3.VideoStart, lc3.OVCR} {
+		m.Regs[1] = 7
+		device(t, m, sti(1, 0), addr)
+		device(t, m, ldi(0, 0), addr)
+
+		if m.Regs[0] != 7 || m.Halted {
+			t.Fatalf("x%04X: read back x%04X, halted = %v", addr, m.Regs[0], m.Halted)
+		}
+	}
+}
+
+func TestRunningPastTheRAMHalts(t *testing.T) {
+	m := lc3.New()
+	lc3.SetRAM(m, 4096)
+	m.PC = 0x4000
+
+	if err := m.Step(); err == nil || !strings.Contains(err.Error(), "no RAM at x4000") {
+		t.Fatalf("fetching from missing RAM: err = %v", err)
+	}
+
+	m.Reset()
+
+	if err := m.Step(); err != nil {
+		t.Fatalf("after reset the fault is gone: %v", err)
+	}
+}
+
+func TestProgramsMustFitInTheRAM(t *testing.T) {
+	m := lc3.New()
+	lc3.SetRAM(m, 4096)
+
+	if err := m.Load(0x3F00, make([]uint32, 0x100)); err != nil {
+		t.Fatalf("a program ending at x3FFF: %v", err)
+	}
+
+	err := m.Load(0x3F00, make([]uint32, 0x101))
+	if err == nil || !strings.Contains(err.Error(), "program at x3F00-x4000 does not fit") {
+		t.Fatalf("a program one word too long: err = %v", err)
+	}
+
+	if err := m.Load(0, make([]uint32, 0x100)); err != nil {
+		t.Fatalf("the OS area is always there: %v", err)
+	}
+
+	lc3.SetRAM(m, 0)
+
+	if err := m.Load(0x4000, make([]uint32, 0x100)); err != nil {
+		t.Fatalf("with all RAM installed: %v", err)
+	}
+}
+
+func TestTextDisplayHasNoVideoMemory(t *testing.T) {
+	m := lc3.New()
+	lc3.SetDisplay(m, lc3.TextDisplay)
+
+	m.Regs[1] = 0x7FFF
+	device(t, m, sti(1, 0), lc3.VideoStart+9)
+	device(t, m, ldi(0, 0), lc3.VideoStart+9)
+
+	if m.Regs[0] != 0 || m.Halted {
+		t.Fatalf("video memory read back x%04X, halted = %v; want nothing there", m.Regs[0], m.Halted)
+	}
+
+	lc3.SetDisplay(m, lc3.ColourDisplay)
+	device(t, m, ldi(0, 0), lc3.VideoStart+9)
+
+	if m.Regs[0] != 0 {
+		t.Fatal("the ignored write reached video memory")
+	}
+}
+
+func TestSwitchingToTextClosesThePopup(t *testing.T) {
+	m := lc3.New()
+	m.Regs[1] = 1
+	device(t, m, sti(1, 0), lc3.VideoStart)
+	m.Memory.Write(lc3.OVCR, lc3.OverlayShown)
+
+	lc3.SetDisplay(m, lc3.TextDisplay)
+	device(t, m, ldi(0, 0), lc3.VDSR)
+
+	if m.Regs[0] != 0 || m.Memory.Read(lc3.OVCR) != 0 {
+		t.Fatalf("VDSR = x%04X, OVCR = x%04X; want no graphics and no popup", m.Regs[0], m.Memory.Read(lc3.OVCR))
+	}
+}
+
+func TestMonoDisplayShowsEveryLitPixelInOneColour(t *testing.T) {
+	m := lc3.New()
+	lc3.SetDisplay(m, lc3.MonoDisplay)
+
+	frame := make([]uint32, lc3.ScreenWidth*lc3.ScreenHeight)
+	frame[0], frame[1], frame[2] = 0x7C00, 0x001F, 0
+
+	m.Memory.Write(lc3.OVCR, lc3.OverlayShown)
+	lc3.ComposeScreen(m, frame)
+
+	const mono = 0x7BDE
+
+	if frame[0] != mono || frame[1] != mono || frame[2] != 0 {
+		t.Fatalf("pixels = x%04X x%04X x%04X, want x%04X x%04X 0", frame[0], frame[1], frame[2], mono, mono)
+	}
+
+	if corner := frame[(lc3.ScreenHeight-27)*lc3.ScreenWidth]; corner != mono {
+		t.Fatalf("popup frame = x%04X, want the mono colour", corner)
 	}
 }

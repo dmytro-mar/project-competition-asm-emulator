@@ -39,6 +39,11 @@ test("malformed messages get error replies", async () => {
     ["loadAsm", { source: 5 }],
     ["setBreakpoints", { addresses: 0x3000 }],
     ["setBreakpoints", { addresses: [70000] }],
+    ["install", { parts: "cpu-1khz" }],
+    ["install", { parts: [1, 2, 3] }],
+    ["install", { parts: Array(17).fill("cpu-1khz") }],
+    ["install", { parts: ["cpu-1khz", "ram-4k"] }],
+    ["install", { parts: ["cpu-1khz", "ram-4k", "monitor-text", "gpu-9000"] }],
     ["bogus", {}],
   ];
 
@@ -158,4 +163,35 @@ test("the screen is sent as binary when video memory changes", async () => {
 
   await call("reset");
   assert.ok(lastScreen().every((w) => w === 0), "reset clears the screen");
+});
+
+test("the catalog lists every part with its effect", async () => {
+  const { parts } = (await call("catalog")).result;
+
+  assert.ok(parts.length >= 8 && parts.length <= 12, `${parts.length} parts`);
+  assert.deepEqual(new Set(parts.map((p) => p.kind)), new Set(["cpu", "ram", "monitor"]));
+
+  const cpu = parts.find((p) => p.id === "cpu-1khz");
+  assert.equal(cpu.clockHz, 1000);
+  assert.equal(cpu.requires, "cpu-100hz");
+});
+
+test("installed parts configure the machine", async () => {
+  const { result } = await call("install", { parts: ["cpu-1khz", "ram-4k", "monitor-text"] });
+  assert.deepEqual(result, { clockHz: 1000, ramWords: 4096, display: "text" });
+
+  await call("setClock", { hz: 0 });
+  assert.equal(lastSnapshot().state.clockHz, 1000, "the clock is capped at the CPU's speed");
+
+  const tooBig = await call("loadAsm", { source: ".ORIG x3000\n.BLKW x1001\n.END" });
+  assert.match(tooBig.error, /does not fit: only 4096 words/);
+
+  await call("loadAsm", { source: ".ORIG x3000\nLDI R0, FAR\nHALT\nFAR .FILL x4000\n.END" });
+  await call("reset");
+  await call("run", { steps: 10 });
+  assert.match(lastSnapshot().state.error, /no RAM at x4000/);
+
+  await call("install", { parts: ["cpu-1mhz", "ram-36k", "monitor-colour"] });
+  await call("setClock", { hz: 0 });
+  assert.equal(lastSnapshot().state.clockHz, 1000000);
 });

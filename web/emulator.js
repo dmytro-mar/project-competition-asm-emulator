@@ -77,6 +77,8 @@ function createEmulator(workerUrl = "worker.js") {
       input: (text) => send("input", { text }),
       setBreakpoints: (addresses) => send("setBreakpoints", { addresses }),
       samples: () => send("samples").then((result) => result.samples),
+      catalog: () => send("catalog").then((result) => result.parts),
+      install: (parts) => send("install", { parts }),
       onState(listener) {
         listeners.add(listener);
         return () => listeners.delete(listener);

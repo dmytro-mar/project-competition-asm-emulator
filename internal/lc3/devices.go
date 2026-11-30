@@ -1,6 +1,10 @@
 package lc3
 
-import "github.com/dmytro-mar/project-competition/internal/machine"
+import (
+	"fmt"
+
+	"github.com/dmytro-mar/project-competition/internal/machine"
+)
 
 // Device registers, at the addresses the LC-3 spec gives them.
 const (
@@ -55,9 +59,81 @@ type bus struct {
 	// keyboard, unlike a game loop that checks once per frame and draws in between.
 	polled bool
 
-	// graphics is false for text-only displays, which have no video memory to draw into.
-	graphics bool
-	drawn    bool
+	display Display
+	drawn   bool
+
+	// ramWords is how much user memory from x3000 is installed; 0 means all of it, up to video
+	// memory. The OS area below x3000 and the devices from xC000 are always there.
+	ramWords int
+	fault    error
+}
+
+// Display is the monitor model. Cheaper models have less: a text display has no video memory
+// at all, and a mono one shows every lit pixel in one colour.
+type Display int
+
+const (
+	ColourDisplay Display = iota
+	MonoDisplay
+	TextDisplay
+)
+
+// SetDisplay swaps the monitor. A text display also drops the popup, since it has no picture
+// for the popup to sit over.
+func SetDisplay(m *machine.Machine, d Display) {
+	b, ok := m.Memory.(*bus)
+	if !ok {
+		return
+	}
+
+	b.display = d
+
+	if d == TextDisplay {
+		b.drawn = false
+		b.ram.Write(OVCR, 0)
+	}
+}
+
+func isVideo(addr uint32) bool {
+	return addr >= VideoStart && addr <= videoEnd
+}
+
+// SetRAM installs words of user memory from x3000; 0 installs all of it.
+func SetRAM(m *machine.Machine, words int) {
+	if b, ok := m.Memory.(*bus); ok {
+		b.ramWords = words
+	}
+}
+
+func (b *bus) missingRAM(addr uint32) bool {
+	return b.ramWords > 0 && addr >= ResetPC+uint32(b.ramWords) && addr < VideoStart
+}
+
+func (b *bus) noRAM(addr uint32) {
+	if b.fault == nil {
+		b.fault = fmt.Errorf("no RAM at x%04X: only %s are installed", addr, b.installed())
+	}
+}
+
+func (b *bus) installed() string {
+	return fmt.Sprintf("%d words (x%04X-x%04X)", b.ramWords, ResetPC, ResetPC+b.ramWords-1)
+}
+
+// CheckLoad refuses a program that would land in memory that is not installed, so it fails when
+// loaded rather than halfway through running.
+func (b *bus) CheckLoad(origin uint32, count int) error {
+	if count == 0 || b.ramWords == 0 {
+		return nil
+	}
+
+	first, last := origin, origin+uint32(count)-1
+	gapStart, gapEnd := ResetPC+uint32(b.ramWords), uint32(VideoStart-1)
+
+	if first <= gapEnd && last >= gapStart {
+		return fmt.Errorf("program at x%04X-x%04X does not fit: only %s of RAM are installed", first, last, b.installed())
+	}
+
+	return nil
 }
 
 func (b *bus) Size() int {
@@ -87,7 +163,7 @@ func (b *bus) Read(addr uint32) uint32 {
 		return uint32(b.m.Console.ReadKey())
 	case VDSR:
 		var status uint32
-		if b.graphics {
+		if b.display != TextDisplay {
 			status |= DisplayGraphics
 		}
 
@@ -105,6 +181,15 @@ func (b *bus) Read(addr uint32) uint32 {
 		// The machine only executes while its clock runs, so a program can only ever read it as enabled.
 		return clockEnable
 	default:
+		if b.missingRAM(addr) {
+			b.noRAM(addr)
+			return 0
+		}
+
+		if b.display == TextDisplay && isVideo(addr) {
+			return 0
+		}
+
 		return b.ram.Read(addr)
 	}
 }
@@ -125,7 +210,16 @@ func (b *bus) Write(addr, value uint32) {
 		}
 	case KBSR, KBDR, DSR, VDSR:
 	default:
-		if b.graphics && addr >= VideoStart && addr <= videoEnd {
+		if b.missingRAM(addr) {
+			b.noRAM(addr)
+			return
+		}
+
+		if isVideo(addr) {
+			if b.display == TextDisplay {
+				return
+			}
+
 			b.drawn = true
 		}
 

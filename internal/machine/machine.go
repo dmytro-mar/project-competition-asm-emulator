@@ -83,6 +83,12 @@ func (m *Machine) Load(origin uint32, words []uint32) error {
 		return fmt.Errorf("program of %d words at 0x%X does not fit in %d words of memory", len(words), origin, m.Memory.Size())
 	}
 
+	if c, ok := m.Memory.(LoadChecker); ok {
+		if err := c.CheckLoad(origin, len(words)); err != nil {
+			return err
+		}
+	}
+
 	write := m.Memory.Write
 	if ram, ok := m.Memory.(RAMWriter); ok {
 		write = ram.WriteRAM

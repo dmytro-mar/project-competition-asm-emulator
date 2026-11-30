@@ -43,6 +43,14 @@ type Input struct {
 	Text string
 }
 
+// Configure installs a build of parts. The runner caps the clock itself (0 means no cap); memory
+// and display are the ISA's business and go to its Configure hook.
+type Configure struct {
+	ClockLimitHz uint64
+	MemoryWords  int
+	Display      string
+}
+
 // SetBreakpoints replaces every breakpoint, so the page never has to track which ones it already sent.
 type SetBreakpoints struct {
 	Addresses []uint32
@@ -103,7 +111,19 @@ func (r *Runner) apply(cmd Command) error {
 			return fmt.Errorf("clock speed %d Hz is above the %d Hz limit", c.Hz, MaxClockHz)
 		}
 
-		r.m.ClockHz = c.Hz
+		r.m.ClockHz = r.capClock(c.Hz)
+
+	case Configure:
+		if r.hooks.Configure == nil {
+			return errors.New("this machine has no parts to configure")
+		}
+
+		if err := r.hooks.Configure(r.m, c); err != nil {
+			return err
+		}
+
+		r.clockLimit = c.ClockLimitHz
+		r.m.ClockHz = r.capClock(r.m.ClockHz)
 
 	case Watch:
 		if c.Count < 0 || c.Count > MaxWatch {

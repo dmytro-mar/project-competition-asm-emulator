@@ -1,0 +1,18 @@
+{
+  "parts": [
+    { "id": "cpu-100hz", "kind": "cpu", "name": "Abacus 100", "price": 0, "clockHz": 100 },
+    { "id": "cpu-1khz", "kind": "cpu", "name": "Tick 1K", "price": 40, "requires": "cpu-100hz", "clockHz": 1000 },
+    { "id": "cpu-10khz", "kind": "cpu", "name": "Tock 10K", "price": 120, "requires": "cpu-1khz", "clockHz": 10000 },
+    { "id": "cpu-100khz", "kind": "cpu", "name": "Pulse 100K", "price": 300, "requires": "cpu-10khz", "clockHz": 100000 },
+    { "id": "cpu-1mhz", "kind": "cpu", "name": "Turbo 1M", "price": 800, "requires": "cpu-100khz", "clockHz": 1000000 },
+
+    { "id": "ram-4k", "kind": "ram", "name": "4K RAM stick", "price": 0, "words": 4096 },
+    { "id": "ram-8k", "kind": "ram", "name": "8K RAM stick", "price": 60, "requires": "ram-4k", "words": 8192 },
+    { "id": "ram-16k", "kind": "ram", "name": "16K RAM stick", "price": 150, "requires": "ram-8k", "words": 16384 },
+    { "id": "ram-36k", "kind": "ram", "name": "36K RAM bank", "price": 400, "requires": "ram-16k", "words": 36864 },
+
+    { "id": "monitor-text", "kind": "monitor", "name": "Text terminal", "price": 0, "display": "text" },
+    { "id": "monitor-mono", "kind": "monitor", "name": "Mono screen", "price": 100, "requires": "monitor-text", "display": "mono" },
+    { "id": "monitor-colour", "kind": "monitor", "name": "Colour screen", "price": 250, "requires": "monitor-mono", "display": "colour" }
+  ]
+}

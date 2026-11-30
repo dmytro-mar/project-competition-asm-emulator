@@ -68,6 +68,9 @@ type Hooks struct {
 
 	// Screen, when set, is published whenever its memory changes.
 	Screen *Screen
+
+	// Configure applies the memory and display of an installed build.
+	Configure func(m *machine.Machine, c Configure) error
 }
 
 type Runner struct {
@@ -86,6 +89,17 @@ type Runner struct {
 	watchCount int
 
 	sentScreen []uint32
+
+	clockLimit uint64
+}
+
+// capClock keeps the clock within the installed CPU's speed; unlimited (0) counts as too fast.
+func (r *Runner) capClock(hz uint64) uint64 {
+	if r.clockLimit > 0 && (hz == 0 || hz > r.clockLimit) {
+		return r.clockLimit
+	}
+
+	return hz
 }
 
 type request struct {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { browserPath, launch } from "./browser.mjs";
 import { serve } from "./server.mjs";
+import { buyEverything } from "./game.mjs";
 
 const skip = browserPath ? false : "no Chrome or Edge installed";
 
@@ -22,7 +23,8 @@ before(async () => {
 
   await browser.open(server.url);
   await until(`document.getElementById("assembled").textContent.startsWith("Assembled")`);
-  await js(`document.getElementById("clock").value = "0"; document.getElementById("clock").dispatchEvent(new Event("change"))`);
+  await buyEverything(browser);
+  await js(`document.getElementById("clock").value = "1000000"; document.getElementById("clock").dispatchEvent(new Event("change"))`);
 });
 
 after(async () => {
@@ -146,7 +148,7 @@ test("the highlight hides while running too fast to follow", { skip }, async () 
     await click("start");
     await until(`document.getElementById("start").textContent === "Run" && document.querySelector(".cm-pc-line") !== null`);
   } finally {
-    await setClock(0);
+    await setClock(1000000);
   }
 });
 

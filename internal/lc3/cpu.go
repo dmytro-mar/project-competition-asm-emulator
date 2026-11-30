@@ -21,12 +21,7 @@ var ErrIllegalOpcode = errors.New("illegal opcode")
 type CPU struct{}
 
 func New() *machine.Machine {
-	return NewWithDisplay(true)
-}
-
-// NewWithDisplay builds a machine whose display can draw pixels or, for cheaper models, only text.
-func NewWithDisplay(graphics bool) *machine.Machine {
-	b := &bus{ram: machine.NewMemory16(MemoryWords), graphics: graphics}
+	b := &bus{ram: machine.NewMemory16(MemoryWords)}
 	m := machine.New(CPU{}, b)
 	b.m = m
 
@@ -43,6 +38,7 @@ func (CPU) Reset(m *machine.Machine) {
 	if b, ok := m.Memory.(*bus); ok {
 		b.polled = false
 		b.drawn = false
+		b.fault = nil
 
 		b.ram.Write(OVCR, 0)
 
@@ -50,6 +46,19 @@ func (CPU) Reset(m *machine.Machine) {
 			b.ram.Write(OverlayStart+uint32(i), 0)
 		}
 	}
+}
+
+// A bus read or write cannot fail, so a memory fault is reported once the instruction is done, as
+// its error, which halts the machine like any other failing instruction.
+func (CPU) Execute(m *machine.Machine, word uint32) error {
+	err := execute(m, word)
+
+	if b, ok := m.Memory.(*bus); ok && b.fault != nil {
+		err = b.fault
+		b.fault = nil
+	}
+
+	return err
 }
 
 func (CPU) Fetch(m *machine.Machine) uint32 {

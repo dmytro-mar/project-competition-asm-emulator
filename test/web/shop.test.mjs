@@ -1,0 +1,67 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { addMoney, buy, buyBlocker, effect, install, installedIds, newGame } from "../../web/shop.js";
+
+const PARTS = [
+  { id: "c1", kind: "cpu", name: "Slow", price: 0, requires: "", clockHz: 100 },
+  { id: "c2", kind: "cpu", name: "Fast", price: 40, requires: "c1", clockHz: 1000 },
+  { id: "c3", kind: "cpu", name: "Faster", price: 100, requires: "c2", clockHz: 1000000 },
+  { id: "r1", kind: "ram", name: "Small", price: 0, requires: "", words: 4096 },
+  { id: "m1", kind: "monitor", name: "Text", price: 0, requires: "", display: "text" },
+  { id: "m2", kind: "monitor", name: "Colour", price: 50, requires: "m1", display: "colour" },
+];
+
+test("a new game has the starters installed and no money", () => {
+  const game = newGame(PARTS);
+
+  assert.equal(game.money, 0);
+  assert.deepEqual(installedIds(game), ["c1", "r1", "m1"]);
+  assert.deepEqual([...game.owned].sort(), ["c1", "m1", "r1"]);
+});
+
+test("buying takes the money and installs the part", () => {
+  const game = newGame(PARTS);
+  addMoney(game, 100);
+
+  buy(game, PARTS, "c2");
+
+  assert.equal(game.money, 60);
+  assert.ok(game.owned.has("c2"));
+  assert.deepEqual(installedIds(game), ["c2", "r1", "m1"]);
+});
+
+test("a part needs enough money and the tier before it", () => {
+  const game = newGame(PARTS);
+
+  assert.equal(buyBlocker(game, PARTS, "c2"), "needs $40 more");
+  assert.equal(buyBlocker(game, PARTS, "c3"), "needs Fast");
+  assert.equal(buyBlocker(game, PARTS, "c1"), "already owned");
+  assert.throws(() => buy(game, PARTS, "c2"), /cannot buy Fast: needs \$40 more/);
+
+  addMoney(game, 1000);
+  assert.throws(() => buy(game, PARTS, "c3"), /needs Fast/);
+  assert.equal(game.money, 1000, "a refused purchase costs nothing");
+
+  buy(game, PARTS, "c2");
+  assert.equal(buyBlocker(game, PARTS, "c3"), null);
+});
+
+test("owned parts can be swapped back for free", () => {
+  const game = newGame(PARTS);
+  addMoney(game, 40);
+  buy(game, PARTS, "c2");
+
+  install(game, PARTS, "c1");
+
+  assert.deepEqual(installedIds(game), ["c1", "r1", "m1"]);
+  assert.equal(game.money, 0);
+  assert.throws(() => install(game, PARTS, "m2"), /Colour is not owned/);
+});
+
+test("each part describes its effect", () => {
+  assert.deepEqual(
+    PARTS.map(effect),
+    ["100 Hz", "1 kHz", "1 MHz", "4096 words", "text only", "colour pixels"],
+  );
+});

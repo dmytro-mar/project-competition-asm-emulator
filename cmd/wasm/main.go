@@ -10,14 +10,16 @@ import (
 	"fmt"
 	"syscall/js"
 
+	"github.com/dmytro-mar/project-competition/internal/catalog"
 	"github.com/dmytro-mar/project-competition/internal/lc3"
 	"github.com/dmytro-mar/project-competition/internal/lc3/asm"
 	"github.com/dmytro-mar/project-competition/internal/lc3/bios"
 	"github.com/dmytro-mar/project-competition/internal/lc3/disasm"
+	"github.com/dmytro-mar/project-competition/internal/machine"
 	"github.com/dmytro-mar/project-competition/internal/runner"
 )
 
-const version = "0.12.0"
+const version = "0.13.0"
 
 func main() {
 	m := lc3.New()
@@ -30,6 +32,7 @@ func main() {
 		LoadObject:  lc3.LoadObject,
 		Disassemble: disasm.Instruction,
 		Screen:      &runner.Screen{Start: lc3.VideoStart, Width: lc3.ScreenWidth, Height: lc3.ScreenHeight, Compose: lc3.ComposeScreen},
+		Configure:   configure,
 	}
 
 	r := runner.New(m, hooks, publish)
@@ -45,6 +48,24 @@ func main() {
 
 	// The Go runtime exits when main returns, which would invalidate the message handler.
 	select {}
+}
+
+var displays = map[string]lc3.Display{
+	string(catalog.Text):   lc3.TextDisplay,
+	string(catalog.Mono):   lc3.MonoDisplay,
+	string(catalog.Colour): lc3.ColourDisplay,
+}
+
+func configure(m *machine.Machine, c runner.Configure) error {
+	d, ok := displays[c.Display]
+	if !ok {
+		return fmt.Errorf("unknown display %q", c.Display)
+	}
+
+	lc3.SetRAM(m, c.MemoryWords)
+	lc3.SetDisplay(m, d)
+
+	return nil
 }
 
 // A panic here would kill the Go runtime and the emulator with it, so any bug in decoding

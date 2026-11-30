@@ -53,7 +53,7 @@ web/main.js  ── uses ──►  web/emulator.js  ◄── postMessage ─�
 - `internal/lc3/asm` is the LC-3 assembler (see below).
 - `internal/lc3/bios` is the in-game OS, written in LC-3 assembly (see below).
 - `internal/lc3/disasm` turns machine code back into assembly, and `internal/lc3/samples` holds the example programs (see below).
-- `internal/runner` owns the machine on a single goroutine. It applies queued commands and runs the CPU in short slices (clock-limited via `Advance`, or about 12 ms at unlimited speed), with a 4 ms idle gap after each slice so the worker can receive messages. The ISA-specific parts it needs (loading object files, disassembling memory) are injected as `Hooks`. It publishes a snapshot (state plus a watched memory range and its disassembly) after every command and at most every 16 ms while running. When the ISA describes a framebuffer (`Hooks.Screen`), a snapshot also carries its words, with whatever the ISA's `Compose` lays over them (the LC-3's popup), but only when they changed since the last one. Running (`start` or `run`) stops before an instruction with a breakpoint and publishes at once, with `state.breakpoint` set; running again first executes that instruction, so it moves on. Stepping ignores breakpoints.
+- `internal/runner` owns the machine on a single goroutine. It applies queued commands and runs the CPU in short slices (clock-limited via `Advance`, or about 12 ms at unlimited speed), with a 4 ms idle gap after each slice so the worker can receive messages. The ISA-specific parts it needs (loading object files, disassembling memory) are injected as `Hooks`. It publishes a snapshot (state plus a watched memory range and its disassembly) after every command and at most every 16 ms while running. When the ISA describes a framebuffer (`Hooks.Screen`), a snapshot also carries its words, with whatever the ISA's `Compose` lays over them (the LC-3's popup), but only when they changed since the last one. A `Configure` command installs a build: the runner caps the clock itself and hands memory size and display model to the ISA's `Hooks.Configure`. Running (`start` or `run`) stops before an instruction with a breakpoint and publishes at once, with `state.breakpoint` set; running again first executes that instruction, so it moves on. Stepping ignores breakpoints.
 - `cmd/wasm` is the only code that touches `syscall/js`. It rejects malformed messages with an error reply instead of panicking, so a bad call can never kill the emulator.
 
 ### Messages
@@ -65,11 +65,13 @@ web/main.js  ── uses ──►  web/emulator.js  ◄── postMessage ─�
 | `loadAsm` | `source` (LC-3 assembly text); replies with `result: {origin, length, symbols, lines}`, where `lines[i]` is the source line of word `origin + i` |
 | `start`, `pause`, `step`, `reset` | — |
 | `run` | `steps` |
-| `setClock` | `hz` (0 means unlimited) |
+| `setClock` | `hz` (0 means unlimited); capped at the installed CPU's speed once parts are installed |
 | `watch` | `start`, `count`: memory range included in snapshots |
 | `input` | `text`: ASCII keys for the keyboard queue |
 | `setBreakpoints` | `addresses`: every breakpoint, replacing the previous set |
 | `samples` | — ; replies with `result: {samples: [{name, title, source}]}` |
+| `catalog` | — ; replies with `result: {parts: [{id, kind, name, price, requires, clockHz \| words \| display}]}` |
+| `install` | `parts`: one part id per kind (cpu, ram, monitor); replies with `result: {clockHz, ramWords, display}` |
 
 Every page message carries an `id`. The worker answers with `{type: "reply", id, result?}` or `{type: "reply", id, error}`; assembly failures also carry `errors: [{line, message}]`. It sends `{type: "state", snapshot, screen?}` with a JSON snapshot (its `output` holds only the text printed since the previous snapshot) and, when video memory changed, `screen`: a transferred `Uint8Array` of the 128×124 words as the display shows them (with the popup laid over video memory) as little-endian 16-bit values, since a full screen as JSON would be about 80 KB of text per frame; `{type: "ready", version}` once it has started, and `{type: "fatal", error}` if it cannot start or stops.
 
@@ -129,7 +131,7 @@ Once a program has drawn (VDSR bit 14), everything it prints also goes into a po
 
 The popup is an overlay, like a hardware text plane: the display draws it over video memory from character codes, and it is never written into video memory. A program that keeps drawing under an open popup, or reads its own pixels back, sees only its own picture. The OS writes character codes rather than glyph pixels because drawing a 3×5 glyph bit by bit costs hundreds of instructions per character, which at 1 kHz would take seconds per line.
 
-A text-only display (`lc3.NewWithDisplay(false)`, for cheaper models) clears VDSR bit 15 and never sets bit 14, so all output stays on the terminal.
+A text-only display (`lc3.SetDisplay(m, lc3.TextDisplay)`, for cheaper models) clears VDSR bit 15 and never sets bit 14, so all output stays on the terminal.
 
 A program waiting for a key spins on KBSR, as on real hardware. When the keyboard is checked twice with no key and nothing written in between, the machine stops stepping until a key is typed (the snapshot's `waiting` flag), so a waiting program costs no CPU. A loop that checks the keyboard but also writes memory, like a game drawing frames, keeps running. Loading a program writes straight to RAM, so words that land on a device address never print or halt.
 
@@ -155,7 +157,7 @@ Everything is drawn as pixel art in the five-colour palette from [coolors.co/f7f
 
 ### Debugger
 
-- **Run/Pause** runs at the chosen clock speed (10 Hz to 1 MHz, or unlimited) until a breakpoint, `HALT`, an error, or Pause. **Step** executes one instruction; **Reset** restarts the loaded program.
+- **Run/Pause** runs at the chosen clock speed (10 Hz up to the installed CPU's speed, see [Shop](#shop)) until a breakpoint, `HALT`, an error, or Pause. **Step** executes one instruction; **Reset** restarts the loaded program.
 - The status line says why the program stopped, e.g. `Stopped at breakpoint (line 12)`, with instruction and cycle counts.
 - Registers R0–R7, the PC and the NZP flags update live.
 - The memory view shows the program with its disassembly after assembling, and `>` marks the PC. Type an address (`xFE00`, `0xC000` or `3000`) to show 64 words from there, such as the stack, the device registers or video memory, or press **PC** to jump to the instruction being executed.
@@ -165,6 +167,14 @@ CodeMirror is vendored as one file, `web/vendor/codemirror.js`, so the page need
 ### Screen
 
 The monitor shows video memory on a canvas under the console text, like a terminal over a framebuffer. Once the screen has been drawn on, the console text is hidden, since the program's text then shows in the OS's popups; the **Log** button beside the keyboard lays the full log over the picture. The canvas has one pixel per LC-3 pixel and is scaled by CSS to the monitor's display, where each one is a whole number of device pixels, so the pixel art stays sharp. Colours are shown as they are, except black (`x0000`), which is the display's own dark palette colour, so an untouched screen matches the room. The page draws at most once per animation frame, and only when the screen changed. Type into the Keyboard field below the monitor to send keys to the program.
+
+### Shop
+
+The **Shop** tab lists every part in the catalog by kind, with its effect and one action: **Installed**, **Install** for a part already owned, **Buy $N** for the next tier (disabled while the money is short), or which part it needs first. Buying takes the money and installs the part at once; owned parts can be swapped back for free. The balance shows in the header on every tab.
+
+A new player starts with $0 and the free starters: a 100 Hz CPU, 4K words of RAM and a text terminal. Until challenges pay rewards (Task 4.3), **+$100** hands out money. Progress lasts until the page is reloaded; saving it is Task 5.2.
+
+The game state (money, owned parts, the installed part of each kind) is plain data in `web/shop.js`, with its rules as plain functions (`buy`, `install`, `buyBlocker`) that `test/web/shop.test.mjs` runs without a browser. `main.js` sends the installed build to the worker with `install` after every change. Page tests that need better parts get them the way a player would, through `test/web/game.mjs`.
 
 ### Monitor room
 
@@ -179,6 +189,24 @@ The Computer screen is a pixel-art room drawn by `web/room.js` on one canvas: a 
 ### Page tests
 
 `make test-web` runs `test/web` with Node 22+: protocol tests against `main.wasm` in a fake worker, tokenizer tests, and page tests that drive a headless Chrome or Edge over the DevTools protocol (skipped when neither is installed). `node test/web/shoot.mjs <dir>` saves screenshots at desktop and phone sizes.
+
+## Parts catalog
+
+The PC parts a player can buy are listed in `internal/catalog/catalog.json`, embedded in the build, so prices and tiers can be changed without touching code. Each part has an `id`, a `kind`, a `name`, a `price`, a `requires` (the previous tier of the same kind, which sets the unlock order) and one effect:
+
+| Kind | Parts | Effect |
+|---|---|---|
+| cpu | Abacus 100 (100 Hz), Tick 1K, Tock 10K, Pulse 100K, Turbo 1M | `clockHz`: the fastest the clock may run |
+| ram | 4K, 8K, 16K, 36K words | `words`: user memory installed from x3000 (36K reaches xBFFF, just below video memory) |
+| monitor | Text terminal, Mono screen, Colour screen | `display`: `text`, `mono` or `colour` |
+
+The loader rejects unknown kinds or fields, parts without exactly their kind's effect, duplicate ids, requirements that are missing, of another kind or circular, and any kind without exactly one free starter (the part a new player begins with). Prices are placeholders until challenges pay rewards (Task 4.3).
+
+What the parts do to the emulator:
+
+- **CPU:** the runner clamps every clock request, including "unlimited", to the CPU's speed. Unlimited is only available before any parts are installed, for development and tests.
+- **RAM:** reading, writing or running user memory beyond the installed RAM halts the machine with `no RAM at x5000: only 8192 words (x3000-x4FFF) are installed`. Loading a program that does not fit fails up front. The OS area below x3000 and everything from xC000 up are always present.
+- **Monitor:** a text terminal has no video memory (writes are ignored and reads give 0); VDSR reports no graphics, so the OS never opens popups and all output stays on the screen. A mono screen shows every lit pixel in the palette's light colour. A colour screen shows 15-bit colour.
 
 ## Disassembler
 

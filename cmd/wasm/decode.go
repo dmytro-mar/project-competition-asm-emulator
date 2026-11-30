@@ -10,6 +10,7 @@ import (
 	"syscall/js"
 	"unicode"
 
+	"github.com/dmytro-mar/project-competition/internal/catalog"
 	"github.com/dmytro-mar/project-competition/internal/lc3"
 	"github.com/dmytro-mar/project-competition/internal/lc3/asm"
 	"github.com/dmytro-mar/project-competition/internal/lc3/samples"
@@ -44,6 +45,10 @@ func decode(msg js.Value) (runner.Command, map[string]any, error) {
 		cmd, result, err = decodeAssembly(msg)
 	case "samples":
 		result, err = sampleList()
+	case "catalog":
+		result, err = partList()
+	case "install":
+		cmd, result, err = decodeInstall(msg)
 	default:
 		cmd, err = decodeCommand(kind, msg)
 	}
@@ -144,6 +149,76 @@ func sampleList() (map[string]any, error) {
 	}
 
 	return map[string]any{"samples": list}, nil
+}
+
+func partList() (map[string]any, error) {
+	parts, err := catalog.All()
+	if err != nil {
+		return nil, err
+	}
+
+	list := make([]any, len(parts))
+
+	for i, p := range parts {
+		part := map[string]any{"id": p.ID, "kind": string(p.Kind), "name": p.Name, "price": p.Price, "requires": p.Requires}
+
+		switch p.Kind {
+		case catalog.CPU:
+			part["clockHz"] = p.ClockHz
+		case catalog.RAM:
+			part["words"] = p.Words
+		case catalog.Monitor:
+			part["display"] = string(p.Display)
+		}
+
+		list[i] = part
+	}
+
+	return map[string]any{"parts": list}, nil
+}
+
+func decodeInstall(msg js.Value) (runner.Command, map[string]any, error) {
+	ids, err := stringArray(msg.Get("parts"), "parts")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	b, err := catalog.Assemble(ids)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	cmd := runner.Configure{ClockLimitHz: b.ClockHz, MemoryWords: b.RAMWords, Display: string(b.Display)}
+	result := map[string]any{"clockHz": b.ClockHz, "ramWords": b.RAMWords, "display": string(b.Display)}
+
+	return cmd, result, nil
+}
+
+// A build has one part per kind; a few more are allowed so a bad build gets a useful error.
+const maxParts = 16
+
+func stringArray(v js.Value, name string) ([]string, error) {
+	if !js.Global().Get("Array").Call("isArray", v).Bool() {
+		return nil, fmt.Errorf("%s: expected array, got %s", name, v.Type())
+	}
+
+	n := v.Length()
+	if n > maxParts {
+		return nil, fmt.Errorf("%s: %d entries is above the %d limit", name, n, maxParts)
+	}
+
+	list := make([]string, n)
+
+	for i := range n {
+		item := v.Index(i)
+		if item.Type() != js.TypeString {
+			return nil, fmt.Errorf("%s[%d]: expected string, got %s", name, i, item.Type())
+		}
+
+		list[i] = item.String()
+	}
+
+	return list, nil
 }
 
 func decodeLoadObject(msg js.Value) (runner.Command, error) {
