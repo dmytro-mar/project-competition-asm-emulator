@@ -4,46 +4,68 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ASM Simulator</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>ASM Simulator</h1>
-  <p>Emulator version: <span id="version">loading…</span></p>
-  <h2>Program</h2>
-  <p>LC-3 assembly. Pick a sample or write your own, then assemble and load it into memory.</p>
-  <p>
-    <label for="sample">Sample</label>
-    <select id="sample"></select>
-  </p>
-  <textarea id="source" rows="16" spellcheck="false" style="width: 100%; max-width: 48ch; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace"></textarea>
-  <p><button id="assemble" type="button">Assemble &amp; load</button> <span id="assembled"></span></p>
-  <p>
-    <label for="clock">Clock</label>
-    <select id="clock">
-      <option value="10">10 Hz</option>
-      <option value="1000" selected>1 kHz</option>
-      <option value="1000000">1 MHz</option>
-      <option value="0">Unlimited</option>
-    </select>
-    <button id="start" type="button">Start</button>
-  </p>
-  <p>
-    <button id="step" type="button">Step</button>
-    <button id="run" type="button">Run 100</button>
-    <button id="reset" type="button">Reset</button>
-  </p>
-  <p id="status"></p>
-  <p id="error" role="alert" style="white-space: pre-wrap"></p>
-  <h2>Console</h2>
-  <pre id="console" style="min-height: 3em; white-space: pre-wrap"></pre>
-  <p>
-    <label for="keys">Keyboard</label>
-    <input id="keys" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="type here, Enter sends a newline">
-  </p>
-  <h2>Registers</h2>
-  <pre id="registers"></pre>
-  <h2>Memory</h2>
-  <pre id="memory"></pre>
+  <header>
+    <h1>ASM SIMULATOR <span class="muted" id="version">loading…</span></h1>
+    <nav class="tabs" role="tablist">
+      <button class="tab" id="tab-workbench" role="tab" aria-selected="true" aria-controls="workbench" type="button">Workbench</button>
+      <button class="tab" id="tab-computer" role="tab" aria-selected="false" aria-controls="computer" type="button">Computer</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="screen workbench" id="workbench" role="tabpanel" aria-labelledby="tab-workbench">
+      <div class="frame stack editor-panel">
+        <h2>Editor</h2>
+        <div class="row">
+          <label for="sample">Sample</label>
+          <select id="sample"></select>
+          <button id="assemble" type="button">Assemble</button>
+          <span class="muted" id="assembled"></span>
+        </div>
+        <div id="editor"></div>
+        <div class="error-list" id="asm-errors"></div>
+        <p class="error" id="error" role="alert"></p>
+      </div>
+
+      <div class="frame stack debugger-panel">
+        <h2>Debugger</h2>
+        <div class="row">
+          <label for="clock">Clock</label>
+          <select id="clock">
+            <option value="10">10 Hz</option>
+            <option value="1000" selected>1 kHz</option>
+            <option value="1000000">1 MHz</option>
+            <option value="0">Unlimited</option>
+          </select>
+          <button id="start" type="button">Start</button>
+        </div>
+        <div class="row">
+          <button id="step" type="button">Step</button>
+          <button id="run" type="button">Run 100</button>
+          <button id="reset" type="button">Reset</button>
+        </div>
+        <p id="status"></p>
+        <pre class="readout" id="registers"></pre>
+        <pre class="readout" id="memory"></pre>
+      </div>
+    </section>
+
+    <section class="screen computer" id="computer" role="tabpanel" aria-labelledby="tab-computer" hidden>
+      <div class="room" id="room">
+        <pre class="display" id="console" aria-live="polite"></pre>
+      </div>
+      <div class="row keyboard">
+        <label for="keys">Keyboard</label>
+        <input id="keys" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="type here, Enter = newline">
+      </div>
+    </section>
+  </main>
+
+  <script src="pixel.js"></script>
   <script src="emulator.js"></script>
-  <script src="main.js"></script>
+  <script type="module" src="main.js"></script>
 </body>
 </html>

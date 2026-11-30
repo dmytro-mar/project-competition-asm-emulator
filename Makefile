@@ -4,7 +4,7 @@ WASM_EXEC := $(WEB)/wasm_exec.js
 GOLANGCI_LINT_VERSION := 2.15.0
 GOLANGCI_LINT := bin/golangci-lint-$(GOLANGCI_LINT_VERSION)$(shell go env GOEXE)
 
-.PHONY: build serve test lint hooks clean
+.PHONY: build serve test test-web lint hooks clean
 
 build: $(WASM_EXEC)
 	GOOS=js GOARCH=wasm go build -o $(WASM) ./cmd/wasm
@@ -18,6 +18,10 @@ serve: build
 
 test:
 	go test ./...
+
+# Runs the page-side tests in Node against the built main.wasm.
+test-web: build
+	node --test --test-force-exit "test/web/*.test.mjs"
 
 # cmd/wasm only compiles for js/wasm, so a second pass is needed to lint it.
 lint: $(GOLANGCI_LINT)

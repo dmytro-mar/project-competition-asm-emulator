@@ -1,0 +1,350 @@
+@charset "utf-8";
+
+@font-face {
+  font-family: "Departure Mono";
+  src: url("vendor/fonts/DepartureMono-Regular.woff2") format("woff2");
+  font-display: block;
+}
+
+/* Palette: https://coolors.co/f7f0f5-decbb7-8f857d-5c5552-433633
+   --px (one art pixel) and --text (font size) are set by pixel.js so both land on whole device pixels. */
+:root {
+  --c0: #f7f0f5;
+  --c1: #decbb7;
+  --c2: #8f857d;
+  --c3: #5c5552;
+  --c4: #433633;
+
+  --px: 2px;
+  --text: 22px;
+  --frame-pad: calc(var(--px) * 5);
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--c4);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding: calc(var(--px) * 4) max(calc(var(--px) * 4), env(safe-area-inset-right, 0px)) calc(var(--px) * 4)
+    max(calc(var(--px) * 4), env(safe-area-inset-left, 0px));
+  background: var(--c4);
+  color: var(--c0);
+  font: var(--text) / 1 "Departure Mono", ui-monospace, monospace;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+  image-rendering: pixelated;
+}
+
+h1,
+h2,
+p,
+pre {
+  margin: 0;
+  font: inherit;
+}
+
+pre {
+  overflow-x: auto;
+  line-height: 1;
+}
+
+/* Pixel frames: a one-pixel outline with the corner pixels cut off, and a one-pixel bevel inside. */
+.frame,
+button,
+select,
+input,
+.tab {
+  --cut: var(--px);
+
+  clip-path: polygon(
+    var(--cut) 0,
+    calc(100% - var(--cut)) 0,
+    calc(100% - var(--cut)) var(--cut),
+    100% var(--cut),
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    var(--cut) 100%,
+    var(--cut) calc(100% - var(--cut)),
+    0 calc(100% - var(--cut)),
+    0 var(--cut),
+    var(--cut) var(--cut)
+  );
+}
+
+.frame {
+  padding: var(--frame-pad);
+  background: var(--c3);
+  box-shadow:
+    inset 0 0 0 var(--px) var(--c4),
+    inset calc(var(--px) * 2) calc(var(--px) * 2) 0 calc(var(--px) * -1) var(--c2),
+    inset calc(var(--px) * -2) calc(var(--px) * -2) 0 calc(var(--px) * -1) var(--c4);
+}
+
+.frame > h2 {
+  margin-bottom: calc(var(--px) * 2);
+  color: var(--c1);
+}
+
+button,
+select,
+input {
+  padding: calc(var(--px) * 3) calc(var(--px) * 5);
+  border: 0;
+  border-radius: 0;
+  background: var(--c1);
+  color: var(--c4);
+  font: inherit;
+  line-height: 1;
+  box-shadow:
+    inset 0 0 0 var(--px) var(--c4),
+    inset calc(var(--px) * -2) calc(var(--px) * -2) 0 calc(var(--px) * -1) var(--c2);
+}
+
+button {
+  cursor: pointer;
+}
+
+button:active {
+  translate: 0 var(--px);
+  box-shadow:
+    inset 0 0 0 var(--px) var(--c4),
+    inset calc(var(--px) * 2) calc(var(--px) * 2) 0 calc(var(--px) * -1) var(--c2);
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+.tab:focus-visible {
+  outline: var(--px) solid var(--c0);
+  outline-offset: 0;
+}
+
+select {
+  appearance: none;
+  padding-right: calc(var(--px) * 5);
+}
+
+input {
+  background: var(--c4);
+  color: var(--c0);
+  box-shadow:
+    inset 0 0 0 var(--px) var(--c2),
+    inset calc(var(--px) * 2) calc(var(--px) * 2) 0 calc(var(--px) * -1) var(--c3);
+}
+
+input::placeholder {
+  color: var(--c2);
+}
+
+label {
+  color: var(--c1);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+}
+
+.muted {
+  color: var(--c2);
+}
+
+/* Header with the screen tabs. */
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: calc(var(--px) * 6);
+  margin-bottom: calc(var(--px) * 6);
+}
+
+header h1 {
+  color: var(--c1);
+  margin-right: auto;
+}
+
+.tabs {
+  display: flex;
+  gap: calc(var(--px) * 2);
+}
+
+.tab {
+  padding: calc(var(--px) * 4) calc(var(--px) * 6);
+  border: 0;
+  background: var(--c3);
+  color: var(--c1);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 var(--px) var(--c4);
+}
+
+.tab[aria-selected="true"] {
+  background: var(--c1);
+  color: var(--c4);
+}
+
+.screen[hidden] {
+  display: none;
+}
+
+/* Workbench: pixel.js sets data-layout to "wide" only when both panels fit side by side. */
+.workbench {
+  display: grid;
+  gap: calc(var(--px) * 6);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#editor {
+  height: calc(var(--text) * 1.2 * 16);
+}
+
+/* Wide: an IDE-like screen that fills the window; the editor and memory view scroll inside it. */
+:root[data-layout="wide"] body {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+:root[data-layout="wide"] main {
+  flex: 1;
+  min-height: 0;
+}
+
+:root[data-layout="wide"] .workbench {
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr) calc(32ch + var(--frame-pad) * 2 + var(--px) * 8);
+}
+
+:root[data-layout="wide"] .workbench > .frame {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--px) * 5);
+  min-height: 0;
+}
+
+:root[data-layout="wide"] #editor,
+:root[data-layout="wide"] #memory {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  overflow: auto;
+}
+
+.workbench .row > select {
+  min-width: 0;
+}
+
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--px) * 5);
+}
+
+.error {
+  color: var(--c0);
+  white-space: pre-wrap;
+}
+
+.error:empty {
+  display: none;
+}
+
+.error-list {
+  display: grid;
+  justify-items: start;
+  gap: calc(var(--px) * 2);
+}
+
+.error-list:empty {
+  display: none;
+}
+
+.error-list button {
+  padding: 0;
+  background: none;
+  color: var(--c0);
+  text-align: left;
+  box-shadow: none;
+  clip-path: none;
+}
+
+.error-list button::before {
+  content: "▪  ";
+  color: var(--c1);
+}
+
+.error-list button:hover {
+  text-decoration: underline;
+}
+
+.readout {
+  padding: calc(var(--px) * 4);
+  background: var(--c4);
+  color: var(--c1);
+}
+
+/* Computer: the room with the monitor, drawn by room.js. The console sits over the monitor's
+   display and uses its pixel (--screen-px), so text and emulated pixels share one grid. */
+.computer {
+  display: grid;
+  justify-items: center;
+  gap: calc(var(--px) * 4);
+}
+
+.room {
+  position: relative;
+  width: 100%;
+  display: grid;
+  justify-items: center;
+}
+
+.room-canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.room .display {
+  position: absolute;
+  padding-left: var(--screen-px, 1px);
+  color: var(--c0);
+  font-size: calc(var(--screen-px, 1px) * 11);
+  line-height: calc(var(--screen-px, 1px) * 11);
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow: hidden;
+}
+
+.keyboard {
+  width: 100%;
+  max-width: calc(var(--text) * 40);
+}
+
+.keyboard input {
+  flex: 1;
+  min-width: 0;
+}
+
+::-webkit-scrollbar {
+  width: calc(var(--px) * 4);
+  height: calc(var(--px) * 4);
+  background: var(--c3);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--c2);
+}
+
+* {
+  scrollbar-color: var(--c2) var(--c3);
+}

@@ -118,7 +118,13 @@ func decodeAssembly(msg js.Value) (runner.Command, map[string]any, error) {
 		symbols[name] = addr
 	}
 
-	result := map[string]any{"origin": prog.Origin, "length": len(prog.Words), "symbols": symbols}
+	// Lines lets the editor map addresses to source lines, for breakpoints and the current instruction.
+	lines := make([]any, len(prog.Lines))
+	for i, line := range prog.Lines {
+		lines[i] = line
+	}
+
+	result := map[string]any{"origin": prog.Origin, "length": len(prog.Words), "symbols": symbols, "lines": lines}
 
 	return runner.Load{Origin: prog.Origin, Words: prog.Words}, result, nil
 }

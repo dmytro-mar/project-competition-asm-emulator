@@ -1,4 +1,5 @@
-"use strict";
+import { createEditor } from "./editor.js";
+import { createRoom } from "./room.js";
 
 const SELF_LOOP = 0x0fff;
 const USER_START = 0x3000;
@@ -40,9 +41,11 @@ function render(snapshot) {
   document.getElementById("start").textContent = snapshot.running ? "Pause" : "Start";
 }
 
+// The monitor shows the newest lines like a terminal, so it stays scrolled to the bottom.
 function appendOutput(text) {
   const screen = document.getElementById("console");
   screen.textContent = (screen.textContent + text).slice(-CONSOLE_LIMIT);
+  screen.scrollTop = screen.scrollHeight;
 }
 
 function clearOutput() {
@@ -53,11 +56,46 @@ function showError(err) {
   document.getElementById("error").textContent = String(err.message ?? err);
 }
 
+function setupRoom() {
+  const keyboard = document.querySelector(".keyboard");
+
+  // The room ends where the keyboard field, the gap above it and the page padding begin.
+  const below = () => {
+    const gap = parseFloat(getComputedStyle(keyboard.parentElement).rowGap) || 0;
+    const padding = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+
+    return keyboard.offsetHeight + gap + padding;
+  };
+
+  return createRoom(document.getElementById("room"), document.getElementById("console"), { below, watch: [keyboard] });
+}
+
+const room = setupRoom();
+
+// Switching screens only hides the other one; the emulator keeps running behind it.
+function setupTabs() {
+  const tabs = [...document.querySelectorAll(".tab")];
+
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => {
+      for (const other of tabs) {
+        const selected = other === tab;
+        other.setAttribute("aria-selected", String(selected));
+        document.getElementById(other.getAttribute("aria-controls")).hidden = !selected;
+      }
+
+      if (tab.id !== "tab-computer") return;
+
+      room.render();
+      document.getElementById("keys").focus({ preventScroll: true });
+    });
+  }
+}
+
 async function setup(emulator) {
   document.getElementById("version").textContent = emulator.version;
 
   const clock = document.getElementById("clock");
-  const source = document.getElementById("source");
   const sample = document.getElementById("sample");
   let latest = null;
   let framePending = false;
@@ -89,15 +127,53 @@ async function setup(emulator) {
 
   clock.addEventListener("change", command(() => emulator.setClock(Number(clock.value))));
 
+  const errorList = document.getElementById("asm-errors");
+  const assembled = document.getElementById("assembled");
+
+  const showAssemblyErrors = (errors) => {
+    editor.showErrors(errors);
+
+    errorList.replaceChildren(
+      ...errors.map(({ line, message }) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.textContent = `line ${line}: ${message}`;
+        item.addEventListener("click", () => editor.goToLine(line));
+
+        return item;
+      }),
+    );
+  };
+
   const assemble = async () => {
-    const { origin, length } = await emulator.loadAsm(source.value);
+    let result;
+
+    try {
+      result = await emulator.loadAsm(editor.source);
+    } catch (err) {
+      if (!err.errors) throw err;
+
+      showAssemblyErrors(err.errors);
+      assembled.textContent = `${err.errors.length} error${err.errors.length === 1 ? "" : "s"}, nothing loaded`;
+
+      return;
+    }
+
+    showAssemblyErrors([]);
+
+    const { origin, length } = result;
 
     await emulator.reset();
     clearOutput();
     await emulator.watch(origin, length);
 
-    document.getElementById("assembled").textContent = `Assembled ${length} words at ${hex(origin)}`;
+    assembled.textContent = `Assembled ${length} words at ${hex(origin)}`;
   };
+
+  const editor = createEditor(document.getElementById("editor"), { onAssemble: command(assemble) });
+
+  // A handle for the browser console and for the page tests in test/web.
+  window.asmSimulator = { editor, emulator, room };
 
   document.getElementById("assemble").addEventListener("click", command(assemble));
 
@@ -138,18 +214,21 @@ async function setup(emulator) {
   sample.addEventListener(
     "change",
     command(() => {
-      source.value = samples.find((s) => s.name === sample.value).source;
+      editor.source = samples.find((s) => s.name === sample.value).source;
       return assemble();
     }),
   );
 
-  source.value = samples[0].source;
+  editor.source = samples[0].source;
 
   await emulator.setClock(Number(clock.value));
   await assemble();
 }
 
-createEmulator()
+setupTabs();
+
+window
+  .createEmulator()
   .then(setup)
   .catch((err) => {
     document.getElementById("version").textContent = `failed to load: ${err.message ?? err}`;

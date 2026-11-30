@@ -35,6 +35,7 @@ Builds, then serves `web/` at http://localhost:8080. The page must be served ove
 ## Other targets
 
 - `make test` runs the Go unit tests.
+- `make test-web` builds, then runs the page-side tests in `test/web` with Node 22+ against the real `main.wasm`.
 - `make lint` runs golangci-lint for both the native and the `js/wasm` build; the pinned version is downloaded into `bin/` on first use.
 - `make clean` removes the build output.
 
@@ -61,7 +62,7 @@ web/main.js  ── uses ──►  web/emulator.js  ◄── postMessage ─�
 |---|---|
 | `load` | `origin`, `words` (array of 16-bit words) |
 | `loadObj` | `data` (`Uint8Array` with an LC-3 `.obj` file) |
-| `loadAsm` | `source` (LC-3 assembly text); replies with `result: {origin, length, symbols}` |
+| `loadAsm` | `source` (LC-3 assembly text); replies with `result: {origin, length, symbols, lines}`, where `lines[i]` is the source line of word `origin + i` |
 | `start`, `pause`, `step`, `reset` | — |
 | `run` | `steps` |
 | `setClock` | `hz` (0 means unlimited) |
@@ -119,6 +120,40 @@ The routines reach the hardware through memory-mapped registers:
 Keys typed on the page go to a queue in the machine's console; printed text is sent with the next snapshot. Reset clears both.
 
 A program waiting for a key spins on KBSR, as on real hardware. When the keyboard is checked twice with no key and nothing written in between, the machine stops stepping until a key is typed (the snapshot's `waiting` flag), so a waiting program costs no CPU. A loop that checks the keyboard but also writes memory, like a game drawing frames, keeps running. Loading a program writes straight to RAM, so words that land on a device address never print or halt.
+
+## Page
+
+The page has two screens, switched by the tabs at the top; the emulator keeps running behind whichever is hidden.
+
+- **Workbench**: the code editor and the debugger.
+- **Computer**: the in-game monitor showing the program's console output, and the keyboard field that feeds the LC-3 keyboard.
+
+Everything is drawn as pixel art in the five-colour palette from [coolors.co/f7f0f5-decbb7-8f857d-5c5552-433633](https://coolors.co/f7f0f5-decbb7-8f857d-5c5552-433633), defined as `--c0`…`--c4` in `web/style.css`. `web/pixel.js` picks one pixel size `k` (a whole number of device pixels) for both the frames (`--px`) and the 11-pixel font grid (`--text`), so everything stays sharp at any display scaling. `k` is the largest size at which the text columns each panel needs still fit the window. The editor and debugger sit side by side, filling the window, only when that fits at a readable size; otherwise they stack. The Computer screen's monitor grows to the space left by the window height. The font is [Departure Mono](https://departuremono.com) (SIL OFL), whose glyphs sit on an 11 px grid.
+
+### Editor
+
+`web/editor.js` builds a [CodeMirror 6](https://codemirror.net) editor:
+
+- LC-3 highlighting from `web/lc3-syntax.js`, which follows the assembler's lexer.
+- Line numbers and VS Code key bindings; Ctrl/Cmd+Enter or Ctrl/Cmd+S assembles.
+- Assembly errors are marked on their lines (highlight, gutter marker, message on hover) and listed below the editor; clicking one jumps to its line.
+- Breakpoints: click left of a line number, or press F9 on a line. They move with their lines while you edit and are cleared when new source is loaded. Stopping at them comes with the debugger.
+
+CodeMirror is vendored as one file, `web/vendor/codemirror.js`, so the page needs no package manager or CDN. To update it, change the pinned versions in `tools/codemirror/package.json`, then run `npm install` and `npm run build` there.
+
+### Monitor room
+
+The Computer screen is a pixel-art room drawn by `web/room.js` on one canvas: a wall carpet behind the monitor, a rubber duck on it, and cacti, a tea glass, a mug, floppies, a lamp and a pile of books on the desk. The props use the palette plus four muted accents.
+
+- **The monitor comes first.** The room picks the largest display scale (device pixels per emulated pixel) at which the props still fit and the monitor takes more than half of the room. One LC-3 display pixel is always a whole number of device pixels, so nothing on the display is lost or blurred. The console text sits over the display on that grid: Departure Mono at 11 display pixels, an 18 × 11 character terminal.
+- **Props grow with the monitor.** They use their own room pixel, also a whole number of device pixels, kept at a half to a third of a display pixel (a quarter where a wide, short window needs it to keep the monitor dominant), and never under about two thirds of a CSS pixel. Windows too small for that keep the props at their smallest readable size and shrink the display instead.
+- **Layouts.** The room fills the space between the header and the keyboard field and arranges the props in one of three ways: on both sides of the monitor (wide), beside it and along a deeper desk (side), or in two rows in front of it (tall). It is laid out for the monitor that is installed, so a 16:9 model fits too.
+
+`test/web/room.test.mjs` checks this at 28 window sizes (`test/web/screens.mjs`), with the LC-3 and a 16:9 monitor: phones, tablets, laptops and desktops in both orientations, each also split-screen. `node test/web/shoot-room.mjs <dir>` saves a screenshot of each.
+
+### Page tests
+
+`make test-web` runs `test/web` with Node 22+: protocol tests against `main.wasm` in a fake worker, tokenizer tests, and page tests that drive a headless Chrome or Edge over the DevTools protocol (skipped when neither is installed). `node test/web/shoot.mjs <dir>` saves screenshots at desktop and phone sizes.
 
 ## Disassembler
 

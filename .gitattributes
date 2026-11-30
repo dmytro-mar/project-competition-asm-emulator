@@ -1,1 +1,3 @@
 *.obj binary
+*.woff2 binary
+web/vendor/** linguist-vendored

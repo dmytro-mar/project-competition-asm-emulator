@@ -1,0 +1,114 @@
+import { test, before } from "node:test";
+import assert from "node:assert/strict";
+
+import { call, lastSnapshot, outbox, outputSince, sleep, snapshots, startWorker } from "./harness.mjs";
+
+const SUM_WORDS = [0xe20b, 0x2408, 0x5020, 0x6640, 0x1003, 0x1261, 0x14bf, 0x03fb, 0x3002, 0x0fff, 5, 0, 3, 7, 0xfffe, 10, 100];
+
+let samples;
+
+before(async () => {
+  const ready = await startWorker();
+  assert.match(ready.version, /^\d+\.\d+\.\d+$/);
+
+  samples = (await call("samples")).result.samples;
+});
+
+test("hand-encoded program runs", async () => {
+  assert.equal((await call("load", { origin: 0x3000, words: SUM_WORDS })).error, undefined);
+  await call("watch", { start: 0x3000, count: SUM_WORDS.length });
+  await call("reset");
+  await call("run", { steps: 1000 });
+
+  assert.equal(lastSnapshot().memory[11], 118);
+});
+
+test("malformed messages get error replies", async () => {
+  const bad = [
+    ["load", { origin: 0x3000, words: {} }],
+    ["load", { origin: 0x3000, words: [70000] }],
+    ["load", { origin: 0x3000, words: [1.5] }],
+    ["load", { origin: -5, words: [1] }],
+    ["loadObj", { data: [1, 2] }],
+    ["setClock", { hz: NaN }],
+    ["run", { steps: "10" }],
+    ["watch", { start: 0, count: 1e6 }],
+    ["input", { text: 5 }],
+    ["input", { text: "é" }],
+    ["input", { text: "x".repeat(5000) }],
+    ["loadAsm", { source: 5 }],
+    ["bogus", {}],
+  ];
+
+  for (const [type, fields] of bad) {
+    const reply = await call(type, fields);
+    assert.ok(reply.error, `${type} ${JSON.stringify(fields)} should fail`);
+  }
+
+  assert.equal((await call("step")).error, undefined, "worker still answers");
+});
+
+test("loadAsm reports origin, symbols and source lines", async () => {
+  const source = ".ORIG x3000\n\nLEA R0, MSG\nPUTS\nHALT\nMSG .STRINGZ \"ab\"\n.END";
+  const { result } = await call("loadAsm", { source });
+
+  assert.equal(result.origin, 0x3000);
+  assert.equal(result.length, 6);
+  assert.equal(result.symbols.MSG, 0x3003);
+  assert.deepEqual(result.lines, [3, 4, 5, 6, 6, 6]);
+});
+
+test("assembly errors come with their lines", async () => {
+  const reply = await call("loadAsm", { source: ".ORIG x3000\nADDD R1\nBR NOPE\n.END" });
+
+  assert.deepEqual(
+    reply.errors.map((e) => e.line),
+    [2, 3],
+  );
+});
+
+test("every sample runs to HALT through the worker", async () => {
+  for (const sample of samples) {
+    await call("loadAsm", { source: sample.source });
+    await call("reset");
+
+    const mark = outbox.length;
+    await call("input", { text: sample.name === "echo" ? "ok\n" : "" });
+    await call("run", { steps: 200000 });
+
+    assert.ok(lastSnapshot().state.halted, `${sample.name} halted`);
+    assert.ok(outputSince(mark).length > 0, `${sample.name} printed`);
+  }
+});
+
+test("waiting for a key idles until input arrives", async () => {
+  const echo = samples.find((s) => s.name === "echo");
+  await call("loadAsm", { source: echo.source });
+  await call("reset");
+  await call("setClock", { hz: 0 });
+  await call("start");
+  await sleep(200);
+
+  const idle = lastSnapshot();
+  assert.ok(idle.state.waiting);
+
+  const mark = outbox.length;
+  await sleep(200);
+  assert.equal(snapshots(mark).length, 0, "no snapshots while idle");
+
+  await call("input", { text: "hi\n" });
+  await sleep(200);
+
+  assert.ok(lastSnapshot().state.halted);
+  assert.equal(outputSince(mark), "hi\n\n");
+});
+
+test("snapshots carry disassembly of watched memory", async () => {
+  await call("loadAsm", { source: ".ORIG x4000\nLEA R0, M\nPUTS\nHALT\nM .STRINGZ \"a\"\n.END" });
+  await call("reset");
+  await call("watch", { start: 0x4000, count: 4 });
+
+  const s = lastSnapshot();
+  assert.equal(s.state.pc, 0x4000);
+  assert.deepEqual(s.disassembly, ["LEA R0, x4003", "PUTS", "HALT", ".FILL x0061"]);
+});
