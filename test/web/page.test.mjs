@@ -330,12 +330,12 @@ test("a challenge is checked and pays its reward once", { skip }, async () => {
 
   await js(`window.asmSimulator.editor.source = '.ORIG x3000\\nLEA R0, A\\nPUTS\\nLD R0, NL\\nOUT\\nLEA R0, B\\nPUTS\\nHALT\\nNL .FILL #10\\nA .STRINGZ "Hello,"\\nB .STRINGZ "World!"\\n.END'`);
   await check();
-  assert.equal(await checkSummary(), "Passed all 1 case! +$50");
-  assert.equal(Number(await money()), before + 50);
+  assert.equal(await checkSummary(), "Passed all 1 case! +$100");
+  assert.equal(Number(await money()), before + 100);
 
   await check();
   assert.equal(await checkSummary(), "Passed all 1 case! Already paid.");
-  assert.equal(Number(await money()), before + 50);
+  assert.equal(Number(await money()), before + 100);
 
   assert.ok(await js(`document.querySelector('[data-challenge="two-lines"]').classList.contains("solved")`));
 
