@@ -34,8 +34,16 @@ async function assembleSource(source) {
   await until(`document.getElementById("assembled").textContent !== ""`);
 }
 
+// The status still says "Assembled" from the previous program, so it is cleared first; otherwise
+// a test could start the machine before the new sample is loaded and reset.
+async function pickSample(name, firstLine) {
+  await js(`document.getElementById("assembled").textContent = ""`);
+  await js(`document.getElementById("sample").value = "${name}"; document.getElementById("sample").dispatchEvent(new Event("change"))`);
+  await until(`window.asmSimulator.editor.source.startsWith(${JSON.stringify(firstLine)}) && document.getElementById("assembled").textContent.startsWith("Assembled")`);
+}
+
 test("loads the first sample into the editor", { skip }, async () => {
-  assert.equal(await js(`document.getElementById("sample").options.length`), 6);
+  assert.equal(await js(`document.getElementById("sample").options.length`), 8);
   assert.match(await js(`window.asmSimulator.editor.source`), /^; Hello world/);
   assert.ok(await js(`document.querySelectorAll(".cm-lineNumbers .cm-gutterElement").length > 5`));
   assert.deepEqual(browser.consoleErrors, []);
@@ -87,8 +95,7 @@ test("Ctrl+Enter assembles", { skip }, async () => {
 });
 
 test("the program's output shows on the computer screen", { skip }, async () => {
-  await js(`document.getElementById("sample").value = "hello"; document.getElementById("sample").dispatchEvent(new Event("change"))`);
-  await until(`window.asmSimulator.editor.source.startsWith("; Hello world")`);
+  await pickSample("hello", "; Hello world");
   await until(`document.getElementById("assembled").textContent.startsWith("Assembled")`);
 
   await js(`document.getElementById("tab-computer").click()`);
@@ -149,4 +156,73 @@ test("loading new text clears breakpoints", { skip }, async () => {
 
   await js(`window.asmSimulator.editor.source = ".ORIG x3000"`);
   assert.deepEqual(await breakpointLines(), []);
+});
+
+const isWhite = (x, y) =>
+  `[...document.querySelector(".room-video").getContext("2d").getImageData(${x}, ${y}, 1, 1).data.slice(0, 3)].every((c) => c === 255)`;
+
+const videoPixel = (x, y) =>
+  js(`[...document.querySelector(".room-video").getContext("2d").getImageData(${x}, ${y}, 1, 1).data.slice(0, 3)]`);
+
+test("video memory is drawn on the monitor", { skip }, async () => {
+  await js(`document.getElementById("clock").value = "0"; document.getElementById("clock").dispatchEvent(new Event("change"))`);
+  await pickSample("drawing", "; Drawing");
+
+  // Reset blanks the screen, which shows in the screen's own dark colour.
+  await until(`document.querySelector(".room-video").width === 128`);
+  assert.deepEqual(await videoPixel(1, 0), [0x43, 0x36, 0x33]);
+
+  await js(`document.getElementById("tab-computer").click(); document.getElementById("start").click()`);
+  await until(`document.getElementById("console").textContent.includes("Drawn.")`);
+  await js(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`);
+
+  assert.deepEqual(await videoPixel(1, 0), [255, 255, 255], "white outline");
+  assert.deepEqual(await videoPixel(5, 5), [255, 0, 0], "red diagonal");
+  assert.deepEqual(await videoPixel(6, 5), [0x43, 0x36, 0x33], "untouched pixel");
+  assert.deepEqual(await videoPixel(96, 96), [255, 0, 0], "the diagonal just above the popup");
+  assert.deepEqual(await videoPixel(0, 97), [255, 255, 255], "the frame of the popup saying Drawn.");
+  assert.deepEqual(await videoPixel(123, 123), [255, 255, 255], "the popup covers the diagonal's end");
+
+  await js(`document.getElementById("tab-workbench").click()`);
+});
+
+test("keys typed on the computer screen reach the program", { skip }, async () => {
+  await pickSample("paint", "; Keyboard paint");
+
+  await js(`document.getElementById("tab-computer").click(); document.getElementById("start").click()`);
+  await until(`document.getElementById("console").textContent.includes("c: colour q: quit")`);
+
+  // The program drew its pen before printing, so the help is in the OS's popup at the bottom of the
+  // screen, and the console's copy is hidden instead of covering the picture.
+  await until(`${isWhite(0, 97)} && ${isWhite(4, 99)}`);
+  assert.equal(await js(`getComputedStyle(document.getElementById("console")).visibility`), "hidden");
+
+  await js(`document.getElementById("log").click()`);
+  assert.equal(await js(`getComputedStyle(document.getElementById("console")).visibility`), "visible", "the log shows on request");
+  await js(`document.getElementById("log").click()`);
+
+  // The keyboard field sends what is typed into it, as the input event does on a real keyboard.
+  const type = (text) =>
+    js(`(() => { const keys = document.getElementById("keys"); keys.value = ${JSON.stringify(text)}; keys.dispatchEvent(new Event("input")) })()`);
+
+  await type("dd");
+  await until(`!${isWhite(0, 97)}`);
+  await until(`(() => {
+    const data = document.querySelector(".room-video").getContext("2d").getImageData(66, 62, 1, 1).data;
+    return data[0] === 255 && data[1] === 255 && data[2] === 255;
+  })()`);
+
+  await type("c");
+  await until(`document.getElementById("console").textContent.endsWith("Colour 1-4?\\n")`);
+  await type("2");
+  await type("s");
+  await until(`(() => {
+    const data = document.querySelector(".room-video").getContext("2d").getImageData(66, 63, 1, 1).data;
+    return data[0] === 255 && data[1] === 0;
+  })()`);
+
+  await type("q");
+  await until(`document.getElementById("console").textContent.includes("Bye.")`);
+  await js(`document.getElementById("tab-workbench").click()`);
+  assert.deepEqual(browser.consoleErrors, []);
 });

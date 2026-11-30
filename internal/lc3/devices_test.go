@@ -131,3 +131,121 @@ func TestAddressesNextToDevicesAreRAM(t *testing.T) {
 		t.Fatalf("xFE01 = x%04X, want x1234", m.Regs[0])
 	}
 }
+
+func TestDisplayReportsDrawingSinceReset(t *testing.T) {
+	m := lc3.New()
+
+	device(t, m, ldi(0, 0), lc3.VDSR)
+
+	if m.Regs[0] != lc3.DisplayGraphics {
+		t.Fatalf("VDSR = x%04X before drawing, want x%04X", m.Regs[0], lc3.DisplayGraphics)
+	}
+
+	m.Regs[1] = 0x7FFF
+	device(t, m, sti(1, 0), lc3.VideoStart+5)
+	device(t, m, ldi(0, 0), lc3.VDSR)
+
+	if m.Regs[0] != lc3.DisplayGraphics|lc3.DisplayDrawn {
+		t.Fatalf("VDSR = x%04X after drawing, want x%04X", m.Regs[0], lc3.DisplayGraphics|lc3.DisplayDrawn)
+	}
+
+	m.Reset()
+	device(t, m, ldi(0, 0), lc3.VDSR)
+
+	if m.Regs[0] != lc3.DisplayGraphics {
+		t.Fatalf("VDSR = x%04X after reset, want x%04X", m.Regs[0], lc3.DisplayGraphics)
+	}
+}
+
+func TestTextOnlyDisplayNeverReportsDrawing(t *testing.T) {
+	m := lc3.NewWithDisplay(false)
+
+	m.Regs[1] = 0x7FFF
+	device(t, m, sti(1, 0), lc3.VideoStart)
+	device(t, m, ldi(0, 0), lc3.VDSR)
+
+	if m.Regs[0] != 0 {
+		t.Fatalf("VDSR = x%04X, want x0000", m.Regs[0])
+	}
+}
+
+func TestTakingAKeyHidesThePopup(t *testing.T) {
+	for _, tc := range []struct {
+		control, want uint32
+	}{
+		{lc3.OverlayShown | lc3.OverlayKeyHide, lc3.OverlayKeyHide},
+		{lc3.OverlayShown, lc3.OverlayShown},
+	} {
+		m := lc3.New()
+		m.Memory.Write(lc3.OVCR, tc.control)
+
+		device(t, m, ldi(0, 0), lc3.KBDR)
+
+		if got := m.Memory.Read(lc3.OVCR); got != tc.control {
+			t.Fatalf("OVCR = x%04X after reading no key, want it unchanged", got)
+		}
+
+		if err := m.Console.Type("k"); err != nil {
+			t.Fatal(err)
+		}
+
+		device(t, m, ldi(0, 0), lc3.KBDR)
+
+		if got := m.Memory.Read(lc3.OVCR); got != tc.want {
+			t.Fatalf("OVCR x%04X became x%04X after a key, want x%04X", tc.control, got, tc.want)
+		}
+	}
+}
+
+func TestComposeDrawsThePopupOverTheFrame(t *testing.T) {
+	m := lc3.New()
+	frame := make([]uint32, lc3.ScreenWidth*lc3.ScreenHeight)
+
+	for i := range frame {
+		frame[i] = 0x001F
+	}
+
+	m.Memory.Write(lc3.OverlayStart, 'I')
+
+	lc3.ComposeScreen(m, frame)
+
+	if frame[len(frame)-1] != 0x001F {
+		t.Fatal("a hidden popup changed the frame")
+	}
+
+	m.Memory.Write(lc3.OVCR, lc3.OverlayShown)
+	lc3.ComposeScreen(m, frame)
+
+	const top = lc3.ScreenHeight - 27
+
+	pixel := func(x, y int) uint32 { return frame[(top+y)*lc3.ScreenWidth+x] }
+
+	for _, p := range []struct {
+		x, y int
+		want uint32
+	}{
+		{0, -1, 0x001F}, {0, 0, 0x7FFF}, {127, 26, 0x7FFF}, {1, 1, 0},
+		// "I" in the first cell: a bar of three on top, the stem in the middle column.
+		{4, 2, 0x7FFF}, {6, 2, 0x7FFF}, {5, 4, 0x7FFF}, {4, 4, 0}, {7, 2, 0},
+	} {
+		if got := pixel(p.x, p.y); got != p.want {
+			t.Errorf("box pixel (%d,%d) = x%04X, want x%04X", p.x, p.y, got, p.want)
+		}
+	}
+
+	if m.Memory.Read(lc3.VideoStart+(top+2)*lc3.ScreenWidth+4) != 0 {
+		t.Fatal("the popup reached video memory")
+	}
+}
+
+func TestResetClearsThePopup(t *testing.T) {
+	m := lc3.New()
+	m.Memory.Write(lc3.OVCR, lc3.OverlayShown)
+	m.Memory.Write(lc3.OverlayStart+3, 'x')
+
+	m.Reset()
+
+	if m.Memory.Read(lc3.OVCR) != 0 || m.Memory.Read(lc3.OverlayStart+3) != 0 {
+		t.Fatal("reset left the popup")
+	}
+}

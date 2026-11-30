@@ -24,6 +24,8 @@ var catalog = []struct{ name, title string }{
 	{"sum", "Array sum"},
 	{"factorial", "Factorial with subroutines"},
 	{"drawing", "Drawing pixels"},
+	{"paint", "Keyboard paint"},
+	{"bounce", "Bouncing ball"},
 }
 
 func All() ([]Sample, error) {

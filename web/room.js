@@ -514,6 +514,37 @@ function drawMonitor(ctx, model, r, k, s) {
   ctx.fillRect(middle - 26 * k, r.y + h + 8 * k, 52 * k, 4 * k);
 }
 
+// Video memory holds 15-bit RGB. Black (x0000) is the screen's own dark colour instead, so an
+// untouched display matches the room's palette; every other colour is shown as it is.
+const OFF = [0x43, 0x36, 0x33];
+
+function videoColour(word) {
+  if ((word & 0x7fff) === 0) return OFF;
+
+  const five = (shift) => {
+    const v = (word >> shift) & 31;
+    return (v << 3) | (v >> 2);
+  };
+
+  return [five(10), five(5), five(0)];
+}
+
+function paintVideo(canvas, words, width, height) {
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+
+  const image = new ImageData(width, height);
+
+  for (let i = 0; i < width * height; i++) {
+    const [r, g, b] = videoColour(words[i] ?? 0);
+    image.data.set([r, g, b, 255], i * 4);
+  }
+
+  canvas.getContext("2d").putImageData(image, 0, 0);
+}
+
 // Props are drawn in room pixels: the transform scales them by k and moves them into place.
 function drawProp(ctx, r, k) {
   ctx.setTransform(k, 0, 0, k, r.x, r.y);
@@ -559,6 +590,12 @@ export function createRoom(box, screen, { below = () => 0, watch = [], model = "
   canvas.className = "room-canvas";
   box.prepend(canvas);
 
+  // The emulated display sits under the console text: one canvas pixel per video pixel, scaled by
+  // CSS to the display, where each one is a whole number of device pixels and so stays sharp.
+  const video = document.createElement("canvas");
+  video.className = "room-video";
+  screen.before(video);
+
   let current = null;
 
   function render() {
@@ -576,10 +613,13 @@ export function createRoom(box, screen, { below = () => 0, watch = [], model = "
     draw(canvas.getContext("2d"), p, model);
 
     box.style.setProperty("--screen-px", `${p.s / dpr}px`);
-    screen.style.left = `${canvas.offsetLeft + p.screen.x / dpr}px`;
-    screen.style.top = `${canvas.offsetTop + p.screen.y / dpr}px`;
-    screen.style.width = `${p.screen.w / dpr}px`;
-    screen.style.height = `${p.screen.h / dpr}px`;
+
+    for (const layer of [video, screen]) {
+      layer.style.left = `${canvas.offsetLeft + p.screen.x / dpr}px`;
+      layer.style.top = `${canvas.offsetTop + p.screen.y / dpr}px`;
+      layer.style.width = `${p.screen.w / dpr}px`;
+      layer.style.height = `${p.screen.h / dpr}px`;
+    }
 
     current = { ...p, dpr };
   }
@@ -605,6 +645,11 @@ export function createRoom(box, screen, { below = () => 0, watch = [], model = "
 
   return {
     render,
+
+    // words is the framebuffer, row by row, as 15-bit RGB.
+    drawScreen(words, width, height) {
+      paintVideo(video, words, width, height);
+    },
 
     get layout() {
       return current;

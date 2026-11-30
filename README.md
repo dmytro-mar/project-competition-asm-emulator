@@ -53,7 +53,7 @@ web/main.js  ── uses ──►  web/emulator.js  ◄── postMessage ─�
 - `internal/lc3/asm` is the LC-3 assembler (see below).
 - `internal/lc3/bios` is the in-game OS, written in LC-3 assembly (see below).
 - `internal/lc3/disasm` turns machine code back into assembly, and `internal/lc3/samples` holds the example programs (see below).
-- `internal/runner` owns the machine on a single goroutine. It applies queued commands and runs the CPU in short slices (clock-limited via `Advance`, or about 12 ms at unlimited speed), with a 4 ms idle gap after each slice so the worker can receive messages. The ISA-specific parts it needs (loading object files, disassembling memory) are injected as `Hooks`. It publishes a snapshot (state plus a watched memory range and its disassembly) after every command and at most every 16 ms while running. Running (`start` or `run`) stops before an instruction with a breakpoint and publishes at once, with `state.breakpoint` set; running again first executes that instruction, so it moves on. Stepping ignores breakpoints.
+- `internal/runner` owns the machine on a single goroutine. It applies queued commands and runs the CPU in short slices (clock-limited via `Advance`, or about 12 ms at unlimited speed), with a 4 ms idle gap after each slice so the worker can receive messages. The ISA-specific parts it needs (loading object files, disassembling memory) are injected as `Hooks`. It publishes a snapshot (state plus a watched memory range and its disassembly) after every command and at most every 16 ms while running. When the ISA describes a framebuffer (`Hooks.Screen`), a snapshot also carries its words, with whatever the ISA's `Compose` lays over them (the LC-3's popup), but only when they changed since the last one. Running (`start` or `run`) stops before an instruction with a breakpoint and publishes at once, with `state.breakpoint` set; running again first executes that instruction, so it moves on. Stepping ignores breakpoints.
 - `cmd/wasm` is the only code that touches `syscall/js`. It rejects malformed messages with an error reply instead of panicking, so a bad call can never kill the emulator.
 
 ### Messages
@@ -71,7 +71,7 @@ web/main.js  ── uses ──►  web/emulator.js  ◄── postMessage ─�
 | `setBreakpoints` | `addresses`: every breakpoint, replacing the previous set |
 | `samples` | — ; replies with `result: {samples: [{name, title, source}]}` |
 
-Every page message carries an `id`. The worker answers with `{type: "reply", id, result?}` or `{type: "reply", id, error}`; assembly failures also carry `errors: [{line, message}]`. It sends `{type: "state", snapshot}` with a JSON snapshot (its `output` holds only the text printed since the previous snapshot), `{type: "ready", version}` once it has started, and `{type: "fatal", error}` if it cannot start or stops.
+Every page message carries an `id`. The worker answers with `{type: "reply", id, result?}` or `{type: "reply", id, error}`; assembly failures also carry `errors: [{line, message}]`. It sends `{type: "state", snapshot, screen?}` with a JSON snapshot (its `output` holds only the text printed since the previous snapshot) and, when video memory changed, `screen`: a transferred `Uint8Array` of the 128×124 words as the display shows them (with the popup laid over video memory) as little-endian 16-bit values, since a full screen as JSON would be about 80 KB of text per frame; `{type: "ready", version}` once it has started, and `{type: "fatal", error}` if it cannot start or stops.
 
 ## Assembler
 
@@ -115,10 +115,21 @@ The routines reach the hardware through memory-mapped registers:
 | xFE02 | KBDR | reading it takes the next key |
 | xFE04 | DSR | always ready |
 | xFE06 | DDR | writing it prints a character |
+| xFE08 | OVCR | popup control: bit 15 shows the popup, bit 14 hides it once the program reads a key from KBDR |
+| xFE0A | VDSR | display status: bit 15 if the display can draw pixels, bit 14 once a program has written video memory since reset |
+| xFE10–xFE87 | popup text | 4 lines of 30 character codes, drawn by the display's built-in 3×5 font |
 | xFFFE | MCR | clearing bit 15 halts the machine (cleanly, with no error) |
-| xC000–xFDFF | video memory | 128×124 pixels, row by row; drawing it on screen comes with the canvas |
+| xC000–xFDFF | video memory | 128×124 pixels, row by row, one 15-bit RGB colour each (`x7FFF` white, `x7C00` red, `x03E0` green, `x001F` blue) |
 
-Keys typed on the page go to a queue in the machine's console; printed text is sent with the next snapshot. Reset clears both.
+Keys typed on the page go to a queue in the machine's console; printed text is sent with the next snapshot. Reset clears both, blanks video memory and closes the popup.
+
+#### Popups
+
+Once a program has drawn (VDSR bit 14), everything it prints also goes into a popup over the bottom 27 rows of the screen, so text does not cover the picture. The OS keeps the cursor: it wraps long lines, scrolls when the 4 lines are full, and holds back a newline until the next character, so text ending in one leaves no empty line. The popup closes when the program takes a key, whether through `GETC` or by reading KBDR itself, and the next printed text opens a fresh one. Every character still goes to DDR, so the page's log keeps all of it.
+
+The popup is an overlay, like a hardware text plane: the display draws it over video memory from character codes, and it is never written into video memory. A program that keeps drawing under an open popup, or reads its own pixels back, sees only its own picture. The OS writes character codes rather than glyph pixels because drawing a 3×5 glyph bit by bit costs hundreds of instructions per character, which at 1 kHz would take seconds per line.
+
+A text-only display (`lc3.NewWithDisplay(false)`, for cheaper models) clears VDSR bit 15 and never sets bit 14, so all output stays on the terminal.
 
 A program waiting for a key spins on KBSR, as on real hardware. When the keyboard is checked twice with no key and nothing written in between, the machine stops stepping until a key is typed (the snapshot's `waiting` flag), so a waiting program costs no CPU. A loop that checks the keyboard but also writes memory, like a game drawing frames, keeps running. Loading a program writes straight to RAM, so words that land on a device address never print or halt.
 
@@ -150,6 +161,10 @@ Everything is drawn as pixel art in the five-colour palette from [coolors.co/f7f
 - The memory view shows the program with its disassembly after assembling, and `>` marks the PC. Type an address (`xFE00`, `0xC000` or `3000`) to show 64 words from there, such as the stack, the device registers or video memory, or press **PC** to jump to the instruction being executed.
 
 CodeMirror is vendored as one file, `web/vendor/codemirror.js`, so the page needs no package manager or CDN. To update it, change the pinned versions in `tools/codemirror/package.json`, then run `npm install` and `npm run build` there.
+
+### Screen
+
+The monitor shows video memory on a canvas under the console text, like a terminal over a framebuffer. Once the screen has been drawn on, the console text is hidden, since the program's text then shows in the OS's popups; the **Log** button beside the keyboard lays the full log over the picture. The canvas has one pixel per LC-3 pixel and is scaled by CSS to the monitor's display, where each one is a whole number of device pixels, so the pixel art stays sharp. Colours are shown as they are, except black (`x0000`), which is the display's own dark palette colour, so an untouched screen matches the room. The page draws at most once per animation frame, and only when the screen changed. Type into the Keyboard field below the monitor to send keys to the program.
 
 ### Monitor room
 
@@ -186,3 +201,5 @@ Code and data cannot be told apart from the words alone, so every word is writte
 | Array sum | walking an array, printing a number in decimal |
 | Factorial with subroutines | `JSR`/`RET`, saving R7 around nested calls and traps |
 | Drawing pixels | `DRAW_PIXEL`: the screen's outline and a diagonal |
+| Keyboard paint | polling KBSR/KBDR directly to move a pen with W/A/S/D, `GETC` to pick a colour, drawing its trail |
+| Bouncing ball | writing and reading video memory directly: walls drawn with `STR`, a ball that checks the pixels around it with `LDR` and bounces off anything lit, never off the help popup over it; Q stops it (best at 1 MHz) |

@@ -2,6 +2,7 @@ package bios_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/dmytro-mar/project-competition/internal/lc3"
@@ -326,5 +327,142 @@ TEXT    .STRINGZ "ok"
 				t.Fatalf("R0 = x%04X after the trap, want x%04X", saved, prog.Symbols["TEXT"])
 			}
 		})
+	}
+}
+
+// popupLines reads the popup's text, one string per line, with trailing blanks dropped.
+func popupLines(m *machine.Machine) []string {
+	lines := make([]string, lc3.OverlayRows)
+
+	for row := range lc3.OverlayRows {
+		var line []byte
+
+		for col := range lc3.OverlayCols {
+			c := m.Memory.Read(lc3.OverlayStart + uint32(row*lc3.OverlayCols+col))
+			if c == 0 {
+				c = ' '
+			}
+
+			line = append(line, byte(c))
+		}
+
+		lines[row] = strings.TrimRight(string(line), " ")
+	}
+
+	return lines
+}
+
+func popupShown(m *machine.Machine) bool {
+	return m.Memory.Read(lc3.OVCR)&lc3.OverlayShown != 0
+}
+
+// drawThen draws one pixel and then prints MSG, so the text goes into the popup.
+func drawThen(msg string) string {
+	return fmt.Sprintf(`.ORIG x3000
+        AND  R0, R0, #0
+        AND  R1, R1, #0
+        AND  R2, R2, #1
+        TRAP x26
+        LEA  R0, MSG
+        PUTS
+        HALT
+MSG     .STRINGZ %q
+        .END`, msg)
+}
+
+func TestTextBeforeDrawingStaysOnTheTerminal(t *testing.T) {
+	m, _ := boot(t, ".ORIG x3000\nLEA R0, MSG\nPUTS\nHALT\nMSG .STRINGZ \"hi\"\n.END")
+
+	if out := finish(t, m); out != "hi\n" {
+		t.Fatalf("output = %q, want %q", out, "hi\n")
+	}
+
+	if popupShown(m) || popupLines(m)[0] != "" {
+		t.Fatal("a program that never drew opened a popup")
+	}
+}
+
+func TestTextAfterDrawingGoesIntoThePopupAndTheLog(t *testing.T) {
+	m, _ := boot(t, drawThen("Hello\nworld\n"))
+
+	if out := finish(t, m); out != "Hello\nworld\n\n" {
+		t.Fatalf("output = %q, want every character still logged", out)
+	}
+
+	if !popupShown(m) || m.Memory.Read(lc3.OVCR)&lc3.OverlayKeyHide == 0 {
+		t.Fatalf("OVCR = x%04X, want the popup shown and hidden by the next key", m.Memory.Read(lc3.OVCR))
+	}
+
+	// HALT's newline and the text's own trailing ones leave no empty lines behind.
+	want := []string{"Hello", "world", "", ""}
+	if got := popupLines(m); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("popup = %q, want %q", got, want)
+	}
+}
+
+func TestPopupWrapsAndScrolls(t *testing.T) {
+	long := strings.Repeat("a", 30) + "b\n1\n2\n\n3"
+	m, _ := boot(t, drawThen(long))
+	finish(t, m)
+
+	// Six lines (a full one, the wrapped b, 1, 2, a blank one and 3) keep the last four.
+	want := []string{"1", "2", "", "3"}
+	if got := popupLines(m); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("popup = %q, want %q", got, want)
+	}
+}
+
+func TestTakingAKeyClosesThePopupAndNewTextOpensAFreshOne(t *testing.T) {
+	m, _ := boot(t, `.ORIG x3000
+        AND  R0, R0, #0
+        AND  R1, R1, #0
+        AND  R2, R2, #1
+        TRAP x26
+        LEA  R0, ASK
+        PUTS
+        GETC
+        LEA  R0, BYE
+        PUTS
+        HALT
+ASK     .STRINGZ "Key?"
+BYE     .STRINGZ "Bye"
+        .END`)
+
+	if _, err := m.Run(stepLimit); err != nil {
+		t.Fatal(err)
+	}
+
+	if !popupShown(m) || popupLines(m)[0] != "Key?" {
+		t.Fatalf("waiting for a key: shown=%v lines=%q, want Key? on show", popupShown(m), popupLines(m))
+	}
+
+	typeKeys(t, m, "k")
+	finish(t, m)
+
+	if got := popupLines(m); !popupShown(m) || got[0] != "Bye" || got[1] != "" {
+		t.Fatalf("after the key: shown=%v lines=%q, want a fresh popup saying Bye", popupShown(m), got)
+	}
+}
+
+func TestTextOnlyDisplayNeverOpensAPopup(t *testing.T) {
+	m := lc3.NewWithDisplay(false)
+	if err := bios.Install(m); err != nil {
+		t.Fatal(err)
+	}
+
+	prog, err := asm.Assemble(drawThen("hi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := m.Load(prog.Origin, prog.Words); err != nil {
+		t.Fatal(err)
+	}
+
+	m.StartAt(prog.Origin)
+	m.Reset()
+
+	if out := finish(t, m); out != "hi\n" || popupShown(m) {
+		t.Fatalf("output = %q, popup shown = %v; want only terminal text", out, popupShown(m))
 	}
 }

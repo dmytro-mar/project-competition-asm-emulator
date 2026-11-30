@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/dmytro-mar/project-competition/internal/machine"
@@ -41,6 +42,20 @@ type Snapshot struct {
 	Memory      []uint32      `json:"memory"`
 	Disassembly []string      `json:"disassembly,omitempty"`
 	Output      string        `json:"output"`
+
+	// Screen holds the framebuffer's words, row by row, only when they changed since the last
+	// snapshot. It is left out of the JSON because the worker sends it as binary.
+	Screen []uint32 `json:"-"`
+}
+
+// Screen describes where an ISA keeps its framebuffer: one word per pixel, row by row.
+type Screen struct {
+	Start         uint32
+	Width, Height int
+
+	// Compose, when set, lays whatever the display shows over video memory (such as a popup) onto
+	// the frame read from it, before the frame is compared and published.
+	Compose func(m *machine.Machine, frame []uint32)
 }
 
 // Hooks are the ISA-specific parts the runner needs, injected so it depends on no ISA package.
@@ -50,6 +65,9 @@ type Hooks struct {
 
 	// Disassemble, when set, describes each watched memory word in snapshots.
 	Disassemble func(addr, word uint32) string
+
+	// Screen, when set, is published whenever its memory changes.
+	Screen *Screen
 }
 
 type Runner struct {
@@ -66,6 +84,8 @@ type Runner struct {
 
 	watchStart uint32
 	watchCount int
+
+	sentScreen []uint32
 }
 
 type request struct {
@@ -196,12 +216,52 @@ func (r *Runner) publishNow(now time.Time) {
 	r.changed = false
 }
 
-// Output is drained only here, so each published snapshot carries exactly the text printed since the last one.
+// Output is drained only here, so each published snapshot carries exactly the text printed since
+// the last one; likewise the screen is compared only here with what the page was last sent.
 func (r *Runner) emit() {
 	s := r.Snapshot()
 	s.Output = r.m.Console.TakeOutput()
+	s.Screen = r.changedScreen()
 
 	r.publish(s)
+}
+
+func (r *Runner) changedScreen() []uint32 {
+	if r.hooks.Screen == nil {
+		return nil
+	}
+
+	sc := r.hooks.Screen
+	words := r.m.ReadRange(sc.Start, sc.Width*sc.Height)
+
+	if sc.Compose != nil {
+		sc.Compose(r.m, words)
+	}
+
+	if r.sentScreen != nil && slices.Equal(words, r.sentScreen) {
+		return nil
+	}
+
+	r.sentScreen = words
+
+	return words
+}
+
+// clearScreen blanks the framebuffer, so a drawing from the previous run does not stay on screen.
+func (r *Runner) clearScreen() {
+	if r.hooks.Screen == nil {
+		return
+	}
+
+	write := r.m.Memory.Write
+	if ram, ok := r.m.Memory.(machine.RAMWriter); ok {
+		write = ram.WriteRAM
+	}
+
+	sc := r.hooks.Screen
+	for i := range sc.Width * sc.Height {
+		write(sc.Start+uint32(i), 0)
+	}
 }
 
 func (r *Runner) Snapshot() Snapshot {

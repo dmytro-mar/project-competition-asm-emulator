@@ -95,11 +95,24 @@ export async function launch({ width = 1400, height = 1000, scale = 1 } = {}) {
       await send("Page.navigate", { url });
     },
 
+    // An expression that throws counts as not yet true: right after navigating, the old or a
+    // half-loaded document can lack the elements it reads. The last error is kept for the timeout.
     async waitFor(expression, ms = 10000) {
       const deadline = Date.now() + ms;
+      let failure = null;
+
       for (;;) {
-        if (await evaluate(expression)) return;
-        if (Date.now() > deadline) throw new Error(`timed out waiting for: ${expression}`);
+        try {
+          if (await evaluate(expression)) return;
+          failure = null;
+        } catch (err) {
+          failure = err;
+        }
+
+        if (Date.now() > deadline) {
+          throw new Error(`timed out waiting for: ${expression}${failure ? ` (${failure.message})` : ""}`);
+        }
+
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
     },
@@ -113,7 +126,9 @@ export async function launch({ width = 1400, height = 1000, scale = 1 } = {}) {
       socket.close();
       proc.kill();
       await new Promise((resolve) => proc.once("exit", resolve));
-      rmSync(profile, { recursive: true, force: true });
+
+      // On Windows Chrome's helper processes can hold profile files for a moment after it exits.
+      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     },
   };
 }

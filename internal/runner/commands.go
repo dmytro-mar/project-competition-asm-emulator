@@ -96,6 +96,7 @@ func (r *Runner) apply(cmd Command) error {
 	case Reset:
 		r.setRunning(false)
 		r.m.Reset()
+		r.clearScreen()
 
 	case SetClock:
 		if c.Hz > MaxClockHz {

@@ -25,6 +25,7 @@ async function measure(browser) {
     const room = window.asmSimulator.room.layout;
     const canvas = document.querySelector(".room-canvas").getBoundingClientRect();
     const screen = document.getElementById("console").getBoundingClientRect();
+    const video = document.querySelector(".room-video").getBoundingClientRect();
     const keys = document.getElementById("keys").getBoundingClientRect();
     const unit = 1 / room.dpr;
 
@@ -33,6 +34,7 @@ async function measure(browser) {
       unit,
       canvas: { left: canvas.left, top: canvas.top, right: canvas.right },
       screen: { left: screen.left, top: screen.top, width: screen.width, height: screen.height },
+      video: { left: video.left, top: video.top, width: video.width, height: video.height },
       keysBottom: keys.bottom,
       innerWidth,
       innerHeight,
@@ -75,6 +77,7 @@ function problems(m) {
 
   for (const key of Object.keys(expected)) {
     if (Math.abs(expected[key] - m.screen[key]) > 0.5) found.push(`the console's ${key} is off the monitor's display`);
+    if (Math.abs(expected[key] - m.video[key]) > 0.5) found.push(`the video canvas's ${key} is off the monitor's display`);
   }
 
   return found;

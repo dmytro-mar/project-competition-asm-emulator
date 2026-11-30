@@ -39,6 +39,8 @@ function createEmulator(workerUrl = "worker.js") {
 
         case "state": {
           const snapshot = JSON.parse(data.snapshot);
+          if (data.screen) snapshot.screen = new Uint16Array(data.screen.buffer);
+
           for (const listener of listeners) listener(snapshot);
           break;
         }

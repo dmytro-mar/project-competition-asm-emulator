@@ -75,7 +75,7 @@ test("every sample runs to HALT through the worker", async () => {
     await call("reset");
 
     const mark = outbox.length;
-    await call("input", { text: sample.name === "echo" ? "ok\n" : "" });
+    await call("input", { text: { echo: "ok\n", paint: "ddq", bounce: "xq" }[sample.name] ?? "" });
     await call("run", { steps: 200000 });
 
     assert.ok(lastSnapshot().state.halted, `${sample.name} halted`);
@@ -133,4 +133,29 @@ test("running stops at breakpoints and continues past them", async () => {
   }
 
   await call("setBreakpoints", { addresses: [] });
+});
+
+const lastScreen = () => {
+  const msg = outbox.findLast((m) => m.type === "state" && m.screen);
+  return msg && new Uint16Array(msg.screen.buffer);
+};
+
+test("the screen is sent as binary when video memory changes", async () => {
+  const drawing = samples.find((s) => s.name === "drawing");
+  await call("loadAsm", { source: drawing.source });
+  await call("reset");
+  await call("run", { steps: 200000 });
+
+  const screen = lastScreen();
+  assert.equal(screen.length, 128 * 124);
+  assert.equal(screen[1], 0x7fff, "the white top row, beside the corner the diagonal paints red");
+  assert.equal(screen[5 * 128 + 5], 0x7c00, "a pixel of the red diagonal");
+  assert.equal(screen[5 * 128 + 6], 0, "beside the diagonal");
+
+  const mark = outbox.length;
+  await call("step");
+  assert.equal(outbox.slice(mark).some((m) => m.screen), false, "an unchanged screen is not sent again");
+
+  await call("reset");
+  assert.ok(lastScreen().every((w) => w === 0), "reset clears the screen");
 });

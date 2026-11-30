@@ -3,6 +3,8 @@ import { createRoom } from "./room.js";
 
 const SELF_LOOP = 0x0fff;
 const USER_START = 0x3000;
+const SCREEN_WIDTH = 128;
+const SCREEN_HEIGHT = 124;
 
 // Older output is dropped from the page so an endless print loop cannot grow it without bound.
 const CONSOLE_LIMIT = 20000;
@@ -123,8 +125,11 @@ async function setup(emulator) {
 
   // Snapshots can arrive faster than the screen refreshes, so only the newest one is drawn.
   // Output is the exception: each snapshot carries only new text, so none may be skipped.
+  let newScreen = null;
+
   emulator.onState((snapshot) => {
     if (snapshot.output) appendOutput(snapshot.output);
+    if (snapshot.screen) newScreen = snapshot.screen;
 
     latest = snapshot;
     if (framePending) return;
@@ -133,6 +138,12 @@ async function setup(emulator) {
     requestAnimationFrame(() => {
       framePending = false;
       render(latest, editor);
+
+      if (newScreen) {
+        room.drawScreen(newScreen, SCREEN_WIDTH, SCREEN_HEIGHT);
+        document.getElementById("room").classList.toggle("graphics", newScreen.some((w) => w !== 0));
+        newScreen = null;
+      }
 
       // The source follows the PC while it can be followed; while paused it also scrolls there, but
       // only when the PC moved, so a paused program never pulls the view away from what is read.
@@ -251,6 +262,15 @@ async function setup(emulator) {
     keys.value = "";
 
     if (text) command(() => emulator.input(text))();
+  });
+
+  const log = document.getElementById("log");
+
+  log.addEventListener("click", () => {
+    const show = log.getAttribute("aria-pressed") !== "true";
+
+    log.setAttribute("aria-pressed", String(show));
+    document.getElementById("room").classList.toggle("show-log", show);
   });
 
   keys.addEventListener("keydown", (event) => {

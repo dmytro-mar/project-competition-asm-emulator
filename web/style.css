@@ -314,6 +314,11 @@ header h1 {
   image-rendering: pixelated;
 }
 
+.room-video {
+  position: absolute;
+  image-rendering: pixelated;
+}
+
 .room .display {
   position: absolute;
   padding-left: var(--screen-px, 1px);
@@ -323,6 +328,21 @@ header h1 {
   white-space: pre-wrap;
   word-break: break-all;
   overflow: hidden;
+}
+
+/* Once a program draws, its text moves to the OS's popups on the picture; the full log can still be
+   laid over the picture on request. */
+.room.graphics:not(.show-log) .display {
+  visibility: hidden;
+}
+
+.room.graphics.show-log .display {
+  background: var(--c4);
+}
+
+#log[aria-pressed="true"] {
+  background: var(--c1);
+  color: var(--c4);
 }
 
 .keyboard {

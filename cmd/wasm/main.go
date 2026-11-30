@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,7 +17,7 @@ import (
 	"github.com/dmytro-mar/project-competition/internal/runner"
 )
 
-const version = "0.10.0"
+const version = "0.12.0"
 
 func main() {
 	m := lc3.New()
@@ -25,7 +26,13 @@ func main() {
 		return
 	}
 
-	r := runner.New(m, runner.Hooks{LoadObject: lc3.LoadObject, Disassemble: disasm.Instruction}, publish)
+	hooks := runner.Hooks{
+		LoadObject:  lc3.LoadObject,
+		Disassemble: disasm.Instruction,
+		Screen:      &runner.Screen{Start: lc3.VideoStart, Width: lc3.ScreenWidth, Height: lc3.ScreenHeight, Compose: lc3.ComposeScreen},
+	}
+
+	r := runner.New(m, hooks, publish)
 
 	go r.Loop(context.Background(), runner.TickInterval)
 
@@ -110,7 +117,9 @@ func replyResult(id js.Value, result map[string]any) {
 	post(msg)
 }
 
-// Snapshots go out as JSON text because js.ValueOf cannot convert Go structs or []uint32.
+// Snapshots go out as JSON text because js.ValueOf cannot convert Go structs or []uint32. The
+// screen goes beside it as little-endian 16-bit words in a transferred buffer: as JSON a full
+// screen would be about 80 KB of text to build and parse on every frame.
 func publish(s runner.Snapshot) {
 	data, err := json.Marshal(s)
 	if err != nil {
@@ -118,7 +127,23 @@ func publish(s runner.Snapshot) {
 		return
 	}
 
-	post(map[string]any{"type": "state", "snapshot": string(data)})
+	msg := map[string]any{"type": "state", "snapshot": string(data)}
+
+	if s.Screen == nil {
+		post(msg)
+		return
+	}
+
+	raw := make([]byte, 2*len(s.Screen))
+	for i, w := range s.Screen {
+		binary.LittleEndian.PutUint16(raw[2*i:], uint16(w))
+	}
+
+	screen := js.Global().Get("Uint8Array").New(len(raw))
+	js.CopyBytesToJS(screen, raw)
+	msg["screen"] = screen
+
+	js.Global().Call("postMessage", msg, []any{screen.Get("buffer")})
 }
 
 func post(msg map[string]any) {

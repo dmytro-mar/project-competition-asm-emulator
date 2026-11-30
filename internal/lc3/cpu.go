@@ -21,7 +21,12 @@ var ErrIllegalOpcode = errors.New("illegal opcode")
 type CPU struct{}
 
 func New() *machine.Machine {
-	b := &bus{ram: machine.NewMemory16(MemoryWords)}
+	return NewWithDisplay(true)
+}
+
+// NewWithDisplay builds a machine whose display can draw pixels or, for cheaper models, only text.
+func NewWithDisplay(graphics bool) *machine.Machine {
+	b := &bus{ram: machine.NewMemory16(MemoryWords), graphics: graphics}
 	m := machine.New(CPU{}, b)
 	b.m = m
 
@@ -37,6 +42,13 @@ func (CPU) Reset(m *machine.Machine) {
 
 	if b, ok := m.Memory.(*bus); ok {
 		b.polled = false
+		b.drawn = false
+
+		b.ram.Write(OVCR, 0)
+
+		for i := range OverlayCols * OverlayRows {
+			b.ram.Write(OverlayStart+uint32(i), 0)
+		}
 	}
 }
 

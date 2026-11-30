@@ -6,6 +6,10 @@
 ;
 ; Routines that print share PUTC and PRINT through JSR, which overwrites R7, so they save
 ; their own return address first.
+;
+; Once a program has drawn on the screen, printed text also goes into a popup at the bottom of
+; the screen, so it does not cover the picture. The display draws the popup from character codes
+; in its overlay; the OS only keeps the cursor and decides when the popup opens.
 
         .ORIG x0000
 
@@ -180,10 +184,16 @@ PR_DONE LD    R0, PR_R0
 
 ; Prints the character in R0 once the display is ready. Keeps every register except R7.
 PUTC    ST    R1, PC_R1
+        ST    R7, PC_R7
 PC_WAIT LDI   R1, A_DSR
         BRzp  PC_WAIT
         STI   R0, A_DDR
-        LD    R1, PC_R1
+        LDI   R1, A_VDSR
+        ADD   R1, R1, R1      ; the "drawn" bit 14 becomes the sign bit
+        BRzp  PC_DONE
+        JSR   POPUP
+PC_DONE LD    R1, PC_R1
+        LD    R7, PC_R7
         RET
 
 A_KBSR  .FILL xFE00
@@ -191,6 +201,7 @@ A_KBDR  .FILL xFE02
 A_DSR   .FILL xFE04
 A_DDR   .FILL xFE06
 A_MCR   .FILL xFFFE
+A_VDSR  .FILL xFE0A
 VIDEO   .FILL xC000
 NEG_W   .FILL #-128
 NEG_H   .FILL #-124
@@ -219,7 +230,113 @@ PR_R0   .BLKW 1
 PR_R1   .BLKW 1
 PR_R7   .BLKW 1
 PC_R1   .BLKW 1
+PC_R7   .BLKW 1
 
 IN_MSG  .STRINGZ "Input a character> "
 BAD_MSG .STRINGZ "bad trap x"
+
+; The popup code sits last: the routines above reach their strings and constants PC-relatively,
+; which only spans 256 words.
+
+; Writes the character in R0 into the popup, opening a fresh one if the program closed the last
+; one by taking a key. Keeps every register except R7.
+POPUP   ST    R0, PO_R0
+        ST    R1, PO_R1
+        ST    R2, PO_R2
+        ST    R3, PO_R3
+        ST    R7, PO_R7
+        LDI   R1, A_OVCR
+        BRn   PO_OPEN
+        LD    R1, OVERLAY
+        LD    R2, OV_SIZE
+        AND   R3, R3, #0
+PO_CLR  STR   R3, R1, #0
+        ADD   R1, R1, #1
+        ADD   R2, R2, #-1
+        BRp   PO_CLR
+        ST    R3, CUR_COL
+        ST    R3, CUR_ROW
+        ST    R3, PEND_NL
+        LD    R1, OV_ON
+        STI   R1, A_OVCR
+; A newline only takes effect at the next character, so text ending in one does not leave the
+; last line empty or scroll the box for nothing.
+PO_OPEN ADD   R1, R0, #-10
+        BRnp  PO_CHAR
+        LD    R1, PEND_NL
+        BRz   PO_NL
+        JSR   NEXTLN
+PO_NL   AND   R1, R1, #0
+        ADD   R1, R1, #1
+        ST    R1, PEND_NL
+        BRnzp PO_DONE
+PO_CHAR LD    R1, PEND_NL
+        BRnp  PO_ADV
+        LD    R1, CUR_COL
+        LD    R2, NEG_COLS
+        ADD   R1, R1, R2
+        BRn   PO_PUT
+PO_ADV  JSR   NEXTLN
+PO_PUT  LEA   R2, ROW_AT
+        LD    R1, CUR_ROW
+        ADD   R2, R2, R1
+        LDR   R2, R2, #0
+        LD    R1, CUR_COL
+        ADD   R2, R2, R1
+        STR   R0, R2, #0
+        ADD   R1, R1, #1
+        ST    R1, CUR_COL
+PO_DONE LD    R0, PO_R0
+        LD    R1, PO_R1
+        LD    R2, PO_R2
+        LD    R3, PO_R3
+        LD    R7, PO_R7
+        RET
+
+; Moves the popup's cursor to the start of the next line, scrolling the text up a line when the
+; box is full. Uses R1-R3, which POPUP saves.
+NEXTLN  AND   R1, R1, #0
+        ST    R1, CUR_COL
+        ST    R1, PEND_NL
+        LD    R1, CUR_ROW
+        ADD   R1, R1, #1
+        ADD   R2, R1, #-4
+        BRn   NL_SET
+        LD    R1, OVERLAY
+        LD    R2, OV_KEEP
+NL_COPY LDR   R3, R1, #30
+        STR   R3, R1, #0
+        ADD   R1, R1, #1
+        ADD   R2, R2, #-1
+        BRp   NL_COPY
+        AND   R3, R3, #0
+        ADD   R2, R2, #15
+        ADD   R2, R2, #15
+NL_CLR  STR   R3, R1, #0
+        ADD   R1, R1, #1
+        ADD   R2, R2, #-1
+        BRp   NL_CLR
+        ADD   R1, R3, #3
+NL_SET  ST    R1, CUR_ROW
+        RET
+
+A_OVCR  .FILL xFE08
+OVERLAY .FILL xFE10
+OV_ON   .FILL xC000       ; shown, and hidden again when the program takes a key
+OV_SIZE .FILL #120        ; 4 lines of 30 characters
+OV_KEEP .FILL #90         ; the lines that stay when the box scrolls
+NEG_COLS .FILL #-30
+ROW_AT  .FILL xFE10       ; where each popup line starts
+        .FILL xFE2E
+        .FILL xFE4C
+        .FILL xFE6A
+
+PO_R0   .BLKW 1
+PO_R1   .BLKW 1
+PO_R2   .BLKW 1
+PO_R3   .BLKW 1
+PO_R7   .BLKW 1
+CUR_ROW .BLKW 1
+CUR_COL .BLKW 1
+PEND_NL .BLKW 1
         .END
