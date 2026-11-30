@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { addMoney, buy, buyBlocker, effect, install, installedIds, newGame } from "../../web/shop.js";
+import { STARTING_MONEY, addMoney, buy, buyBlocker, claimReward, effect, install, installedIds, newGame } from "../../web/shop.js";
 
 const PARTS = [
   { id: "c1", kind: "cpu", name: "Slow", price: 0, requires: "", clockHz: 100 },
@@ -12,16 +12,19 @@ const PARTS = [
   { id: "m2", kind: "monitor", name: "Colour", price: 50, requires: "m1", display: "colour" },
 ];
 
-test("a new game has the starters installed and no money", () => {
+// The other rules are easier to follow from zero.
+const broke = () => Object.assign(newGame(PARTS), { money: 0 });
+
+test("a new game has the starters installed and some money", () => {
   const game = newGame(PARTS);
 
-  assert.equal(game.money, 0);
+  assert.equal(game.money, STARTING_MONEY);
   assert.deepEqual(installedIds(game), ["c1", "r1", "m1"]);
   assert.deepEqual([...game.owned].sort(), ["c1", "m1", "r1"]);
 });
 
 test("buying takes the money and installs the part", () => {
-  const game = newGame(PARTS);
+  const game = broke();
   addMoney(game, 100);
 
   buy(game, PARTS, "c2");
@@ -32,7 +35,7 @@ test("buying takes the money and installs the part", () => {
 });
 
 test("a part needs enough money and the tier before it", () => {
-  const game = newGame(PARTS);
+  const game = broke();
 
   assert.equal(buyBlocker(game, PARTS, "c2"), "needs $40 more");
   assert.equal(buyBlocker(game, PARTS, "c3"), "needs Fast");
@@ -48,7 +51,7 @@ test("a part needs enough money and the tier before it", () => {
 });
 
 test("owned parts can be swapped back for free", () => {
-  const game = newGame(PARTS);
+  const game = broke();
   addMoney(game, 40);
   buy(game, PARTS, "c2");
 
@@ -64,4 +67,16 @@ test("each part describes its effect", () => {
     PARTS.map(effect),
     ["100 Hz", "1 kHz", "1 MHz", "4K words", "text only", "colour pixels"],
   );
+});
+
+test("a challenge pays its reward only once", () => {
+  const game = broke();
+  const twoLines = { id: "two-lines", reward: 50 };
+
+  assert.equal(claimReward(game, twoLines), 50);
+  assert.equal(claimReward(game, twoLines), 0);
+  assert.equal(claimReward(game, { id: "shout", reward: 150 }), 150);
+
+  assert.equal(game.money, 200);
+  assert.deepEqual([...game.solved], ["two-lines", "shout"]);
 });

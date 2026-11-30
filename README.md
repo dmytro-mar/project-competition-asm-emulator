@@ -72,6 +72,8 @@ web/main.js  ── uses ──►  web/emulator.js  ◄── postMessage ─�
 | `samples` | — ; replies with `result: {samples: [{name, title, source}]}` |
 | `catalog` | — ; replies with `result: {parts: [{id, kind, name, price, requires, clockHz \| words \| display}]}` |
 | `install` | `parts`: one part id per kind (cpu, ram, monitor); replies with `result: {clockHz, ramWords, display}` |
+| `challenges` | replies with `result: {challenges: [{id, title, task, reward, starter}]}` |
+| `check` | `challenge` (an id), `source`; runs it against the challenge's cases on the installed RAM and monitor and replies with `result: {passed, cases: [{input, expected, got, passed, error}]}`, or assembly `errors` |
 
 Every page message carries an `id`. The worker answers with `{type: "reply", id, result?}` or `{type: "reply", id, error}`; assembly failures also carry `errors: [{line, message}]`. It sends `{type: "state", snapshot, screen?}` with a JSON snapshot (its `output` holds only the text printed since the previous snapshot) and, when video memory changed, `screen`: a transferred `Uint8Array` of the 128×124 words as the display shows them (with the popup laid over video memory) as little-endian 16-bit values, since a full screen as JSON would be about 80 KB of text per frame; `{type: "ready", version}` once it has started, and `{type: "fatal", error}` if it cannot start or stops.
 
@@ -172,11 +174,15 @@ The monitor shows video memory on a canvas under the console text, like a termin
 
 The **Shop** tab shows every part in the catalog as a card, grouped by kind: its pixel-art picture, name, effect, a short description and one action: **Installed** (the card is framed), **Install** for a part already owned, **Buy $N** for the next tier (disabled while the money is short), or which part it needs first. A part whose previous tier is not owned yet is dimmed and its picture shows only as a silhouette. Buying takes the money and installs the part at once; owned parts can be swapped back for free. The balance shows in the header on every tab.
 
-A new player starts with $0 and the free starters: a 100 Hz CPU, 4K words of RAM and a text terminal. Until challenges pay rewards (Task 4.3), **+$100** hands out money. Progress lasts until the page is reloaded; saving it is Task 5.2.
+A new player starts with $100, enough for a first upgrade, and the free starters: a 100 Hz CPU, 4K words of RAM and a text terminal. More money comes only from [challenges](#challenges); their rewards do not yet cover every part, which is left for balancing. Page tests that need the top parts get money through `window.asmSimulator.giveMoney`. Progress lasts until the page is reloaded; saving it is Task 5.2.
 
 Descriptions live in `internal/catalog/catalog.json` with the rest of each part. Pictures are 24x24 sprites in `web/parts-art.js`, in the room's palette; `web/sprite.js` draws them and the room's props, each sprite pixel on a whole number of device pixels. `test/web/parts-art.test.mjs` checks that every catalog part has a picture that fits and uses only the palette.
 
-The game state (money, owned parts, the installed part of each kind) is plain data in `web/shop.js`, with its rules as plain functions (`buy`, `install`, `buyBlocker`) that `test/web/shop.test.mjs` runs without a browser. `main.js` sends the installed build to the worker with `install` after every change. Page tests that need better parts get them the way a player would, through `test/web/game.mjs`.
+The game state (money, owned parts, the installed part of each kind, solved challenges) is plain data in `web/shop.js`, with its rules as plain functions (`buy`, `install`, `buyBlocker`, `claimReward`) that `test/web/shop.test.mjs` runs without a browser. `main.js` sends the installed build to the worker with `install` after every change. Page tests that need better parts get them the way a player would, through `test/web/game.mjs`.
+
+### Challenges
+
+The **Challenges** tab has a card per task with its reward. **Start** puts the challenge's starter code in the editor (or the draft left there last time) and shows a bar with **Check** and **Leave**. Check assembles the program, which marks any errors and loads it for the debugger, then runs it against the test cases and lists each one as ✓ or ✗ with what was expected and what was got, newlines shown as ⏎. The first pass pays the reward; later passes say it is already paid, and the card shows Solved.
 
 ### Monitor room
 
@@ -202,13 +208,28 @@ The PC parts a player can buy are listed in `internal/catalog/catalog.json`, emb
 | ram | 4K, 8K, 16K, 36K words | `words`: user memory installed from x3000 (36K reaches xBFFF, just below video memory) |
 | monitor | Text terminal, Mono screen, Colour screen | `display`: `text`, `mono` or `colour` |
 
-The loader rejects unknown kinds or fields, parts without exactly their kind's effect, duplicate ids, requirements that are missing, of another kind or circular, and any kind without exactly one free starter (the part a new player begins with). Prices are placeholders until challenges pay rewards (Task 4.3).
+The loader rejects unknown kinds or fields, parts without exactly their kind's effect, duplicate ids, requirements that are missing, of another kind or circular, and any kind without exactly one free starter (the part a new player begins with). Prices and rewards still need balancing against each other.
 
 What the parts do to the emulator:
 
 - **CPU:** the runner clamps every clock request, including "unlimited", to the CPU's speed. Unlimited is only available before any parts are installed, for development and tests.
-- **RAM:** reading, writing or running user memory beyond the installed RAM halts the machine with `no RAM at x5000: only 8192 words (x3000-x4FFF) are installed`. Loading a program that does not fit fails up front. The OS area below x3000 and everything from xC000 up are always present.
+- **RAM:** reading, writing or running user memory beyond the installed RAM halts the machine with `no RAM at x5000: only 8192 words (x3000-x4FFF) are installed`. Loading a program that does not fit fails up front. The OS area below x3000 and everything from xC000 up are always present, but programs may only load into installed user RAM (x3000 up to the end of the RAM): one loaded over the OS would get memory without buying RAM and could rewrite the traps, so it is refused as `outside user RAM`. The OS itself loads through `lc3.LoadSystem`, which skips that check.
 - **Monitor:** a text terminal has no video memory (writes are ignored and reads give 0); VDSR reports no graphics, so the OS never opens popups and all output stays on the screen. A mono screen shows every lit pixel in the palette's light colour. A colour screen shows 15-bit colour.
+
+## Challenges
+
+`internal/challenge/challenges.json` lists the tasks: an id, title, task text, reward and test cases, with starter code in `starters/<id>.asm`. A case types its `input` on the keyboard, runs the program to HALT and checks either the printed `output` (trailing newlines ignored, since HALT ends the line itself) or a `square` of one colour on an otherwise black screen.
+
+| Challenge | Checks | Reward |
+|---|---|---|
+| Two lines | prints `Hello,` and `World!` on two lines | $50 |
+| Stairs | prints `1`, `22`, `333`, `4444`, `55555` on five lines (a loop in a loop) | $80 |
+| Add two digits | reads two digits with GETC, prints their sum | $100 |
+| Shout | echoes a line in uppercase | $150 |
+| Reverse | prints a word backwards | $200 |
+| Red square | draws a 10x10 red square at (20, 30) | $300 |
+
+`challenge.Check` runs each case on a fresh machine with the OS and the player's installed RAM and monitor, never the one on the Computer screen, so checking does not disturb a running program. The clock is left out: checks run as fast as they can. A case fails when the result differs, the program stops with an error, waits for a key after the input runs out, or runs past 2,000,000 instructions. A challenge marked `needsPixels` fails on a text terminal. The loader rejects duplicate ids, missing text, rewards of 0 or less, cases that check nothing or a square off the screen, and starters that are missing or do not assemble. `testdata/` has a correct and a wrong solution for every challenge, and the tests check that each passes or fails as it should, and that no starter passes untouched.
 
 ## Disassembler
 

@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"syscall/js"
 
 	"github.com/dmytro-mar/project-competition/internal/catalog"
+	"github.com/dmytro-mar/project-competition/internal/challenge"
 	"github.com/dmytro-mar/project-competition/internal/lc3"
 	"github.com/dmytro-mar/project-competition/internal/lc3/asm"
 	"github.com/dmytro-mar/project-competition/internal/lc3/bios"
@@ -19,7 +21,7 @@ import (
 	"github.com/dmytro-mar/project-competition/internal/runner"
 )
 
-const version = "0.14.0"
+const version = "0.15.0"
 
 func main() {
 	m := lc3.New()
@@ -56,6 +58,12 @@ var displays = map[string]lc3.Display{
 	string(catalog.Colour): lc3.ColourDisplay,
 }
 
+// installed is the build challenges are checked on; it follows every install the runner accepts.
+var installed = struct {
+	sync.Mutex
+	build challenge.Build
+}{build: challenge.Build{Display: lc3.ColourDisplay}}
+
 func configure(m *machine.Machine, c runner.Configure) error {
 	d, ok := displays[c.Display]
 	if !ok {
@@ -65,7 +73,18 @@ func configure(m *machine.Machine, c runner.Configure) error {
 	lc3.SetRAM(m, c.MemoryWords)
 	lc3.SetDisplay(m, d)
 
+	installed.Lock()
+	installed.build = challenge.Build{RAMWords: c.MemoryWords, Display: d}
+	installed.Unlock()
+
 	return nil
+}
+
+func installedBuild() challenge.Build {
+	installed.Lock()
+	defer installed.Unlock()
+
+	return installed.build
 }
 
 // A panic here would kill the Go runtime and the emulator with it, so any bug in decoding

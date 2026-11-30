@@ -425,6 +425,89 @@ header h1 {
   color: var(--c4);
 }
 
+/* Challenges: one card per task; the bar and the results sit in the editor while one is active. */
+.challenges {
+  display: grid;
+  justify-items: center;
+}
+
+.challenges > .frame {
+  width: 100%;
+  max-width: calc(var(--text) * 60);
+}
+
+.challenge-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--text) * 17)), 1fr));
+  gap: calc(var(--px) * 4);
+}
+
+.challenge-card {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: calc(var(--px) * 3);
+  padding: calc(var(--px) * 5);
+  box-shadow: inset 0 0 0 var(--px) var(--c4);
+}
+
+.challenge-card.solved {
+  box-shadow: inset 0 0 0 calc(var(--px) * 2) var(--c1);
+}
+
+.challenge-card h3,
+.challenge-task {
+  margin: 0;
+  font: inherit;
+}
+
+.challenge-task {
+  line-height: 1.2;
+  color: var(--c1);
+}
+
+.challenge-footer {
+  justify-content: space-between;
+}
+
+.challenge-bar[hidden] {
+  display: none;
+}
+
+.challenge-bar > span {
+  margin-right: auto;
+  color: var(--c1);
+}
+
+.check-results:empty {
+  display: none;
+}
+
+.check-results ul {
+  margin: calc(var(--px) * 3) 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: calc(var(--px) * 3);
+}
+
+.check-results li {
+  white-space: pre-wrap;
+  line-height: 1.2;
+}
+
+.check-results li.failed {
+  color: var(--c1);
+}
+
+.check-results li.passed,
+.check-summary {
+  color: var(--c0);
+}
+
+.check-summary {
+  margin: 0;
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: default;

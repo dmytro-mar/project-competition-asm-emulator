@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/dmytro-mar/project-competition/internal/catalog"
+	"github.com/dmytro-mar/project-competition/internal/challenge"
 	"github.com/dmytro-mar/project-competition/internal/lc3"
 	"github.com/dmytro-mar/project-competition/internal/lc3/asm"
 	"github.com/dmytro-mar/project-competition/internal/lc3/samples"
@@ -49,6 +50,10 @@ func decode(msg js.Value) (runner.Command, map[string]any, error) {
 		result, err = partList()
 	case "install":
 		cmd, result, err = decodeInstall(msg)
+	case "challenges":
+		result, err = challengeList()
+	case "check":
+		result, err = decodeCheck(msg)
 	default:
 		cmd, err = decodeCommand(kind, msg)
 	}
@@ -175,6 +180,55 @@ func partList() (map[string]any, error) {
 	}
 
 	return map[string]any{"parts": list}, nil
+}
+
+func challengeList() (map[string]any, error) {
+	all, err := challenge.All()
+	if err != nil {
+		return nil, err
+	}
+
+	list := make([]any, len(all))
+	for i, c := range all {
+		list[i] = map[string]any{"id": c.ID, "title": c.Title, "task": c.Task, "reward": c.Reward, "starter": c.Starter}
+	}
+
+	return map[string]any{"challenges": list}, nil
+}
+
+// Checking runs here rather than in the runner: it uses machines of its own, so the program on the
+// Computer screen keeps running, and it is over before the next message is read.
+func decodeCheck(msg js.Value) (map[string]any, error) {
+	id, err := stringField(msg, "challenge")
+	if err != nil {
+		return nil, err
+	}
+
+	source, err := stringField(msg, "source")
+	if err != nil {
+		return nil, err
+	}
+
+	if len(source) > maxSource {
+		return nil, fmt.Errorf("source: %d bytes is above the %d byte limit", len(source), maxSource)
+	}
+
+	c, err := challenge.Find(id)
+	if err != nil {
+		return nil, err
+	}
+
+	report, err := challenge.Check(c, source, installedBuild())
+	if err != nil {
+		return nil, err
+	}
+
+	cases := make([]any, len(report.Cases))
+	for i, r := range report.Cases {
+		cases[i] = map[string]any{"input": r.Input, "expected": r.Expected, "got": r.Got, "passed": r.Passed, "error": r.Error}
+	}
+
+	return map[string]any{"passed": report.Passed, "cases": cases}, nil
 }
 
 func decodeInstall(msg js.Value) (runner.Command, map[string]any, error) {

@@ -196,3 +196,54 @@ test("installed parts configure the machine", async () => {
   await call("setClock", { hz: 0 });
   assert.equal(lastSnapshot().state.clockHz, 1000000);
 });
+
+test("challenges are listed and checked on the installed parts", async () => {
+  const { challenges } = (await call("challenges")).result;
+
+  assert.ok(challenges.length >= 5, `${challenges.length} challenges`);
+  assert.ok(challenges.every((c) => c.title && c.task && c.reward > 0 && c.starter.includes(".ORIG")));
+
+  const twoLines = '.ORIG x3000\nLEA R0, A\nPUTS\nLD R0, NL\nOUT\nLEA R0, B\nPUTS\nHALT\nNL .FILL #10\nA .STRINGZ "Hello,"\nB .STRINGZ "World!"\n.END';
+  const passed = (await call("check", { challenge: "two-lines", source: twoLines })).result;
+  assert.equal(passed.passed, true);
+  assert.deepEqual(passed.cases, [{ input: "", expected: "Hello,\nWorld!", got: "Hello,\nWorld!", passed: true, error: "" }]);
+
+  const wrong = (await call("check", { challenge: "two-lines", source: twoLines.replace("#10", "#32") })).result;
+  assert.equal(wrong.passed, false);
+  assert.equal(wrong.cases[0].got, "Hello, World!");
+
+  const broken = await call("check", { challenge: "two-lines", source: ".ORIG x3000\nADD R9, R0, R0\n.END" });
+  assert.deepEqual(broken.errors.map((e) => e.line), [2]);
+
+  const square = ".ORIG x3000\nHALT\n.END";
+  await call("install", { parts: ["cpu-1khz", "ram-4k", "monitor-text"] });
+  const onText = (await call("check", { challenge: "red-square", source: square })).result;
+  assert.match(onText.cases[0].error, /needs a monitor with pixels/);
+
+  await call("install", { parts: ["cpu-1mhz", "ram-36k", "monitor-colour"] });
+  const onColour = (await call("check", { challenge: "red-square", source: square })).result;
+  assert.equal(onColour.cases[0].error, "");
+
+  for (const [challenge, source] of [["nope", twoLines], [5, twoLines], ["two-lines", 5]]) {
+    assert.ok((await call("check", { challenge, source })).error, `check ${challenge} should fail`);
+  }
+});
+
+test("programs load only into user RAM, never over the OS", async () => {
+  for (const origin of ["x0000", "x2000", "xC000"]) {
+    const reply = await call("loadAsm", { source: `.ORIG ${origin}\nHALT\n.END` });
+    assert.match(reply.error, /outside user RAM/, `.ORIG ${origin}`);
+  }
+
+  const words = await call("load", { origin: 0x0020, words: [0x3000] });
+  assert.match(words.error, /outside user RAM/, "raw words over the trap table");
+
+  await call("loadAsm", { source: '.ORIG x3000\nLEA R0, M\nPUTS\nHALT\nM .STRINGZ "ok"\n.END' });
+  await call("reset");
+
+  const mark = outbox.length;
+  await call("run", { steps: 1000 });
+
+  assert.ok(lastSnapshot().state.halted && !lastSnapshot().state.error, "the OS still works after the refused loads");
+  assert.equal(outputSince(mark), "ok\n");
+});

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/dmytro-mar/project-competition/internal/lc3"
 	"github.com/dmytro-mar/project-competition/internal/lc3/asm"
 	"github.com/dmytro-mar/project-competition/internal/machine"
 )
@@ -48,5 +49,5 @@ func Install(m *machine.Machine) error {
 		return err
 	}
 
-	return m.Load(prog.Origin, prog.Words)
+	return lc3.LoadSystem(m, prog.Origin, prog.Words)
 }

@@ -54,14 +54,14 @@ const clockOptions = () => js(`[...document.getElementById("clock").options].map
 const money = () => js(`document.getElementById("money").textContent.trim()`);
 const isInstalled = (id) => js(`document.querySelector('[data-part="${id}"] .shop-installed') !== null`);
 
-test("a new player starts with no money and the starter parts", { skip }, async () => {
-  assert.equal(await money(), "0");
+test("a new player starts with $100 and the starter parts", { skip }, async () => {
+  assert.equal(await money(), "100");
 
   for (const id of ["cpu-100hz", "ram-4k", "monitor-text"]) assert.ok(await isInstalled(id), `${id} installed`);
 
   assert.deepEqual(await clockOptions(), ["10 Hz", "100 Hz"]);
   assert.ok(await js(`document.getElementById("room").classList.contains("text-display")`));
-  assert.ok(await js(`document.querySelector('[data-buy="cpu-1khz"]').disabled`), "too expensive for now");
+  assert.ok(!(await js(`document.querySelector('[data-buy="cpu-1khz"]').disabled`)), "affordable from the start");
   assert.equal(await js(`document.querySelector('[data-part="cpu-10khz"] .shop-action').textContent`), "needs Tick 1K");
   assert.ok(await js(`document.querySelector('[data-part="cpu-10khz"]').classList.contains("locked")`));
 });
@@ -83,13 +83,11 @@ test("every shop card has its picture and description", { skip }, async () => {
 });
 
 test("bought parts are installed and owned ones can be swapped back", { skip }, async () => {
-  await js(`document.getElementById("earn").click()`);
-  assert.equal(await money(), "100");
-
   await js(`document.querySelector('[data-buy="cpu-1khz"]').click()`);
   await until(`document.getElementById("clock").options.length === 3`);
   assert.equal(await money(), "60");
   assert.ok(await isInstalled("cpu-1khz"));
+  assert.ok(await js(`document.querySelector('[data-buy="monitor-mono"]').disabled`), "$100 is now too much");
 
   await installPart(browser, "cpu-100hz");
   await until(`document.getElementById("clock").options.length === 2`);
@@ -307,4 +305,52 @@ test("a program too big for the installed RAM is refused", { skip }, async () =>
   await assembleSource(".ORIG x3000\n.BLKW x1001\n.END");
   await until(`document.getElementById("assembled").textContent.startsWith("Assembled")`);
   assert.deepEqual(browser.consoleErrors, []);
+});
+
+const checkSummary = () => js(`document.querySelector(".check-summary")?.textContent ?? ""`);
+
+async function check() {
+  await js(`document.getElementById("check-results").replaceChildren(); document.getElementById("check").click()`);
+  await until(`document.querySelector(".check-summary") !== null`);
+}
+
+test("a challenge is checked and pays its reward once", { skip }, async () => {
+  await js(`document.getElementById("tab-challenges").click()`);
+  await js(`document.querySelector('[data-challenge="two-lines"] button').click()`);
+  await until(`!document.getElementById("challenge-bar").hidden && !document.getElementById("workbench").hidden`);
+
+  assert.match(await js(`window.asmSimulator.editor.source`), /Two lines: print "Hello,"/);
+
+  const before = Number(await money());
+
+  await check();
+  assert.equal(await checkSummary(), "0 of 1 cases passed");
+  assert.match(await js(`document.querySelector("#check-results li").textContent`), /expected "Hello,⏎World!"\n {2}got ""/);
+  assert.equal(Number(await money()), before);
+
+  await js(`window.asmSimulator.editor.source = '.ORIG x3000\\nLEA R0, A\\nPUTS\\nLD R0, NL\\nOUT\\nLEA R0, B\\nPUTS\\nHALT\\nNL .FILL #10\\nA .STRINGZ "Hello,"\\nB .STRINGZ "World!"\\n.END'`);
+  await check();
+  assert.equal(await checkSummary(), "Passed all 1 case! +$50");
+  assert.equal(Number(await money()), before + 50);
+
+  await check();
+  assert.equal(await checkSummary(), "Passed all 1 case! Already paid.");
+  assert.equal(Number(await money()), before + 50);
+
+  assert.ok(await js(`document.querySelector('[data-challenge="two-lines"]').classList.contains("solved")`));
+
+  await js(`document.getElementById("leave").click()`);
+  assert.ok(await js(`document.getElementById("challenge-bar").hidden`));
+  assert.deepEqual(browser.consoleErrors, []);
+});
+
+test("assembly errors stop a check before it runs", { skip }, async () => {
+  await js(`document.getElementById("tab-challenges").click(); document.querySelector('[data-challenge="stairs"] button').click()`);
+  await until(`!document.getElementById("challenge-bar").hidden`);
+
+  await js(`window.asmSimulator.editor.source = ".ORIG x3000\\nADD R9, R0, R0\\n.END"; document.getElementById("check").click()`);
+  await until(`document.getElementById("asm-errors").textContent.includes("line 2")`);
+
+  assert.equal(await js(`document.getElementById("check-results").textContent`), "");
+  await js(`document.getElementById("leave").click()`);
 });

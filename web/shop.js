@@ -19,7 +19,10 @@ export function effect(part) {
   return DISPLAY_NAMES[part.display];
 }
 
-// A new player starts with the free starter of each kind installed and no money.
+// Enough for a first upgrade, so the shop means something before the first challenge is solved.
+export const STARTING_MONEY = 100;
+
+// A new player starts with the free starter of each kind installed and nothing solved.
 export function newGame(parts) {
   const installed = {};
 
@@ -27,11 +30,21 @@ export function newGame(parts) {
     installed[kind] = parts.find((p) => p.kind === kind && !p.requires).id;
   }
 
-  return { money: 0, owned: new Set(Object.values(installed)), installed };
+  return { money: STARTING_MONEY, owned: new Set(Object.values(installed)), installed, solved: new Set() };
 }
 
 export function addMoney(game, amount) {
   game.money += amount;
+}
+
+// A challenge pays only the first time it is solved; returns what was paid.
+export function claimReward(game, challenge) {
+  if (game.solved.has(challenge.id)) return 0;
+
+  game.solved.add(challenge.id);
+  game.money += challenge.reward;
+
+  return challenge.reward;
 }
 
 const find = (parts, id) => {

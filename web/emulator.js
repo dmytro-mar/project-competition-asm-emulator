@@ -79,6 +79,8 @@ function createEmulator(workerUrl = "worker.js") {
       samples: () => send("samples").then((result) => result.samples),
       catalog: () => send("catalog").then((result) => result.parts),
       install: (parts) => send("install", { parts }),
+      challenges: () => send("challenges").then((result) => result.challenges),
+      check: (challenge, source) => send("check", { challenge, source }),
       onState(listener) {
         listeners.add(listener);
         return () => listeners.delete(listener);

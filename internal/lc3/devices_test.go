@@ -105,19 +105,19 @@ func TestDeviceWritesDoNotReachRAM(t *testing.T) {
 	}
 }
 
-func TestLoadingOverDevicesDoesNotTriggerThem(t *testing.T) {
+func TestProgramsCannotLoadOverDevices(t *testing.T) {
 	m := lc3.New()
 
-	if err := m.Load(lc3.DDR, []uint32{'x'}); err != nil {
-		t.Fatal(err)
+	if err := m.Load(lc3.DDR, []uint32{'x'}); err == nil {
+		t.Fatal("a program loaded over DDR")
 	}
 
-	if err := m.Load(lc3.MCR, []uint32{0}); err != nil {
-		t.Fatal(err)
+	if err := m.Load(lc3.MCR, []uint32{0}); err == nil {
+		t.Fatal("a program loaded over MCR")
 	}
 
 	if m.Halted || m.Console.TakeOutput() != "" {
-		t.Fatalf("halted=%v after loading over MCR and DDR, want no device effect", m.Halted)
+		t.Fatalf("halted=%v after refused loads over MCR and DDR, want no device effect", m.Halted)
 	}
 }
 
@@ -318,14 +318,33 @@ func TestProgramsMustFitInTheRAM(t *testing.T) {
 		t.Fatalf("a program one word too long: err = %v", err)
 	}
 
-	if err := m.Load(0, make([]uint32, 0x100)); err != nil {
-		t.Fatalf("the OS area is always there: %v", err)
-	}
-
 	lc3.SetRAM(m, 0)
 
 	if err := m.Load(0x4000, make([]uint32, 0x100)); err != nil {
 		t.Fatalf("with all RAM installed: %v", err)
+	}
+}
+
+// The OS area is always there, so a program loaded into it would get memory without buying RAM.
+func TestProgramsStayInUserRAM(t *testing.T) {
+	m := lc3.New()
+	lc3.SetRAM(m, 4096)
+
+	for _, origin := range []uint32{0x0000, 0x1000, 0x2FFF, lc3.VideoStart} {
+		err := m.Load(origin, make([]uint32, 2))
+		if err == nil || !strings.Contains(err.Error(), "outside user RAM: programs load from x3000 to x3FFF") {
+			t.Errorf("a program at x%04X: err = %v", origin, err)
+		}
+	}
+
+	lc3.SetRAM(m, 0)
+
+	if err := m.Load(0xBFFF, make([]uint32, 2)); err == nil || !strings.Contains(err.Error(), "x3000 to xBFFF") {
+		t.Errorf("a program running into video memory: err = %v", err)
+	}
+
+	if err := lc3.LoadSystem(m, 0x0200, []uint32{0x1234}); err != nil || m.Memory.Read(0x0200) != 0x1234 {
+		t.Fatalf("the OS loads below user RAM: err = %v", err)
 	}
 }
 

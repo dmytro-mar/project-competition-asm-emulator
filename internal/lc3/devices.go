@@ -119,18 +119,41 @@ func (b *bus) installed() string {
 	return fmt.Sprintf("%d words (x%04X-x%04X)", b.ramWords, ResetPC, ResetPC+b.ramWords-1)
 }
 
-// CheckLoad refuses a program that would land in memory that is not installed, so it fails when
-// loaded rather than halfway through running.
+// CheckLoad keeps programs in the user RAM that is installed. A program loaded over the OS would
+// get its memory for free and could rewrite the traps, and one past the installed RAM would fail
+// halfway through running instead of when loaded.
 func (b *bus) CheckLoad(origin uint32, count int) error {
-	if count == 0 || b.ramWords == 0 {
+	if count == 0 {
 		return nil
 	}
 
 	first, last := origin, origin+uint32(count)-1
-	gapStart, gapEnd := ResetPC+uint32(b.ramWords), uint32(VideoStart-1)
 
-	if first <= gapEnd && last >= gapStart {
+	end := uint32(VideoStart - 1)
+	if b.ramWords > 0 {
+		end = ResetPC + uint32(b.ramWords) - 1
+	}
+
+	switch {
+	case first >= ResetPC && last <= end:
+		return nil
+	case first >= ResetPC && last < VideoStart:
 		return fmt.Errorf("program at x%04X-x%04X does not fit: only %s of RAM are installed", first, last, b.installed())
+	default:
+		return fmt.Errorf("program at x%04X-x%04X is outside user RAM: programs load from x%04X to x%04X; the OS is below x%04X and video memory starts at x%04X",
+			first, last, ResetPC, end, ResetPC, VideoStart)
+	}
+}
+
+// LoadSystem loads the OS, the one program that lives outside user RAM.
+func LoadSystem(m *machine.Machine, origin uint32, words []uint32) error {
+	b, ok := m.Memory.(*bus)
+	if !ok || int(origin)+len(words) > b.Size() {
+		return fmt.Errorf("system image of %d words at x%04X does not fit in memory", len(words), origin)
+	}
+
+	for i, w := range words {
+		b.WriteRAM(origin+uint32(i), w)
 	}
 
 	return nil

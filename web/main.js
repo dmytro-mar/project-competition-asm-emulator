@@ -1,6 +1,7 @@
+import { renderChallenges, renderResults } from "./challenges.js";
 import { createEditor } from "./editor.js";
 import { createRoom } from "./room.js";
-import { addMoney, buy, hertz, install, installedIds, newGame, renderMoney, renderShop } from "./shop.js";
+import { addMoney, buy, claimReward, hertz, install, installedIds, newGame, renderMoney, renderShop } from "./shop.js";
 
 const SELF_LOOP = 0x0fff;
 const USER_START = 0x3000;
@@ -21,9 +22,6 @@ const MEMORY_ROWS = 64;
 // The clock speeds offered; only those up to the installed CPU's speed are listed.
 const CLOCK_SPEEDS = [10, 100, 1000, 10000, 100000, 1000000];
 const DEFAULT_HZ = 1000;
-
-// Until challenges pay rewards, the shop has a button that hands out money.
-const GIFT = 100;
 
 const hex = (n) => "x" + n.toString(16).toUpperCase().padStart(4, "0");
 
@@ -209,7 +207,7 @@ async function setup(emulator) {
       showAssemblyErrors(err.errors);
       assembled.textContent = `${err.errors.length} error${err.errors.length === 1 ? "" : "s"}, nothing loaded`;
 
-      return;
+      return false;
     }
 
     showAssemblyErrors([]);
@@ -223,6 +221,8 @@ async function setup(emulator) {
     address.value = hex(origin);
 
     assembled.textContent = `Assembled ${length} words at ${hex(origin)}`;
+
+    return true;
   };
 
   const editor = createEditor(document.getElementById("editor"), {
@@ -348,14 +348,64 @@ async function setup(emulator) {
     })();
   }
 
-  document.getElementById("earn").addEventListener("click", () => {
-    addMoney(game, GIFT);
-    showGame();
-  });
-
   // The pictures are drawn at the display's scaling, which changes when the window moves screens.
   window.addEventListener("resize", showGame);
 
+  const challenges = await emulator.challenges();
+  const challengeList = document.getElementById("challenge-list");
+  const bar = document.getElementById("challenge-bar");
+  const results = document.getElementById("check-results");
+
+  // Each challenge keeps its own draft while the player tries others.
+  const drafts = new Map();
+  let active = null;
+
+  const showChallenges = () => renderChallenges(challengeList, challenges, game, startChallenge);
+
+  const leaveChallenge = () => {
+    if (active) drafts.set(active.id, editor.source);
+
+    active = null;
+    bar.hidden = true;
+    results.replaceChildren();
+  };
+
+  function startChallenge(challenge) {
+    leaveChallenge();
+    active = challenge;
+
+    document.getElementById("challenge-title").textContent = `Challenge: ${challenge.title} · $${challenge.reward}`;
+    bar.hidden = false;
+    editor.source = drafts.get(challenge.id) ?? challenge.starter;
+
+    document.getElementById("tab-workbench").click();
+    command(assemble)();
+  }
+
+  // Assembling first marks any errors in the editor and loads the program for the debugger, so a
+  // failing case can be stepped through right away.
+  const check = async () => {
+    results.replaceChildren();
+    if (!(await assemble())) return;
+
+    const report = await emulator.check(active.id, editor.source);
+    const paid = report.passed ? claimReward(game, active) : 0;
+
+    renderResults(results, report, paid);
+    showGame();
+    showChallenges();
+  };
+
+  document.getElementById("check").addEventListener("click", command(check));
+  document.getElementById("leave").addEventListener("click", leaveChallenge);
+
+  // Page tests need more money than the rewards pay out, to reach the top parts quickly.
+  window.asmSimulator.giveMoney = (amount) => {
+    addMoney(game, amount);
+    showGame();
+  };
+
+  showChallenges();
   showGame();
   await installParts();
   await assemble();
