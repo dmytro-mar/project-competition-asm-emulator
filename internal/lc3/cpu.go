@@ -40,6 +40,7 @@ func (CPU) Reset(m *machine.Machine) {
 		b.drawn = false
 		b.fault = nil
 
+		b.restoreSystem()
 		b.ram.Write(OVCR, 0)
 
 		for i := range OverlayCols * OverlayRows {

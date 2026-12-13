@@ -2,6 +2,7 @@ package lc3
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/dmytro-mar/project-competition/internal/machine"
 )
@@ -66,6 +67,10 @@ type bus struct {
 	// memory. The OS area below x3000 and the devices from xC000 are always there.
 	ramWords int
 	fault    error
+
+	// The OS lives in ordinary memory that a stray program can overwrite, so reset puts it back.
+	systemOrigin uint32
+	system       []uint32
 }
 
 // Display is the monitor model. Cheaper models have less: a text display has no video memory
@@ -145,18 +150,24 @@ func (b *bus) CheckLoad(origin uint32, count int) error {
 	}
 }
 
-// LoadSystem loads the OS, the one program that lives outside user RAM.
+// LoadSystem loads the OS, the one program that lives outside user RAM, and keeps it to restore on reset.
 func LoadSystem(m *machine.Machine, origin uint32, words []uint32) error {
 	b, ok := m.Memory.(*bus)
 	if !ok || int(origin)+len(words) > b.Size() {
 		return fmt.Errorf("system image of %d words at x%04X does not fit in memory", len(words), origin)
 	}
 
-	for i, w := range words {
-		b.WriteRAM(origin+uint32(i), w)
-	}
+	b.systemOrigin = origin
+	b.system = slices.Clone(words)
+	b.restoreSystem()
 
 	return nil
+}
+
+func (b *bus) restoreSystem() {
+	for i, w := range b.system {
+		b.ram.Write(b.systemOrigin+uint32(i), w)
+	}
 }
 
 func (b *bus) Size() int {

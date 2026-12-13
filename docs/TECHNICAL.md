@@ -183,7 +183,7 @@ The routines reach the hardware through memory-mapped registers:
 | xFFFE | MCR | clearing bit 15 halts the machine (cleanly, with no error) |
 | xC000–xFDFF | video memory | 128×124 pixels, row by row, one 15-bit RGB colour each (`x7FFF` white, `x7C00` red, `x03E0` green, `x001F` blue) |
 
-Keys typed on the page go to a queue in the machine's console; printed text is sent with the next snapshot. Reset clears both, blanks video memory and closes the popup.
+Keys typed on the page go to a queue in the machine's console; printed text is sent with the next snapshot. Reset clears both, blanks video memory, closes the popup and loads the OS again, in case a program wrote over it.
 
 #### Popups
 
