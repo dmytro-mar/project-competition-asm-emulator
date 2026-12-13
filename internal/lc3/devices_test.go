@@ -402,3 +402,25 @@ func TestMonoDisplayShowsEveryLitPixelInOneColour(t *testing.T) {
 		t.Fatalf("popup frame = x%04X, want the mono colour", corner)
 	}
 }
+
+// The memory view can show addresses past the installed RAM while a program runs; only the
+// program's own accesses there are its fault.
+func TestReadingPastRAMOutsideAnInstructionIsNoFault(t *testing.T) {
+	m := lc3.New()
+	lc3.SetRAM(m, 4096)
+
+	m.ReadRange(0x3FF0, 64)
+	device(t, m, addImm(1, 1, 1), 0)
+
+	if m.Halted || m.Err != nil {
+		t.Fatalf("halted = %v, err = %v; want the instruction to run", m.Halted, m.Err)
+	}
+
+	m.PC = lc3.ResetPC
+	m.Memory.Write(lc3.ResetPC, ldi(0, 0))
+	m.Memory.Write(lc3.ResetPC+1, 0x4000)
+
+	if err := m.Step(); err == nil || !strings.Contains(err.Error(), "no RAM at x4000") {
+		t.Fatalf("err = %v, want the program's own read past RAM to fail", err)
+	}
+}

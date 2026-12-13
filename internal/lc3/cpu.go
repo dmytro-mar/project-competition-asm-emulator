@@ -61,7 +61,13 @@ func (CPU) Execute(m *machine.Machine, word uint32) error {
 	return err
 }
 
+// A fault already pending came from a read between instructions, such as the memory view
+// looking past the installed RAM, so it is dropped rather than blamed on this instruction.
 func (CPU) Fetch(m *machine.Machine) uint32 {
+	if b, ok := m.Memory.(*bus); ok {
+		b.fault = nil
+	}
+
 	word := m.Memory.Read(m.PC)
 	m.PC = wrap(m.PC + 1)
 
