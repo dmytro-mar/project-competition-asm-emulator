@@ -426,14 +426,20 @@ async function setup(emulator) {
 
   // Assembling first marks any errors in the editor and loads the program for the debugger, so a
   // failing case can be stepped through right away.
+  // The player can leave or open another challenge while a check runs, so the reward goes to the
+  // challenge that was checked, and its results are only shown while that one is still open.
   const check = async () => {
+    const challenge = active;
+    const source = editor.source;
+
     results.replaceChildren();
     if (!(await assemble())) return;
 
-    const report = await emulator.check(active.id, editor.source);
-    const paid = report.passed ? claimReward(game, active) : 0;
+    const report = await emulator.check(challenge.id, source);
+    const paid = report.passed ? claimReward(game, challenge) : 0;
 
-    renderResults(results, report, paid);
+    if (active === challenge) renderResults(results, report, paid);
+
     showGame();
     showChallenges();
   };

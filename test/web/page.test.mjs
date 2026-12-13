@@ -354,3 +354,39 @@ test("assembly errors stop a check before it runs", { skip }, async () => {
   assert.equal(await js(`document.getElementById("check-results").textContent`), "");
   await js(`document.getElementById("leave").click()`);
 });
+
+const addDigits = ".ORIG x3000\nLD R2, NEG0\nGETC\nADD R1, R0, R2\nGETC\nADD R0, R0, R2\nADD R0, R0, R1\nLD R2, POS0\nADD R0, R0, R2\nOUT\nHALT\nNEG0 .FILL #-48\nPOS0 .FILL #48\n.END";
+const solved = (id) => js(`document.querySelector('[data-challenge="${id}"]').classList.contains("solved")`);
+
+// Starting another challenge in the same task as Check leaves no time for the check to finish first.
+test("a check pays the challenge it checked, even when another one was opened meanwhile", { skip }, async () => {
+  await js(`document.getElementById("tab-challenges").click(); document.querySelector('[data-challenge="add-digits"] button').click()`);
+  await until(`!document.getElementById("challenge-bar").hidden`);
+
+  const before = Number(await money());
+
+  await js(`window.asmSimulator.editor.source = ${JSON.stringify(addDigits)};
+    document.getElementById("check").click();
+    document.querySelector('[data-challenge="shout"] button').click()`);
+  await until(`document.querySelector('[data-challenge="add-digits"]').classList.contains("solved")`);
+
+  assert.equal(Number(await money()), before + 250);
+  assert.ok(!(await solved("shout")), "shout stays unsolved");
+  assert.match(await js(`document.getElementById("challenge-title").textContent`), /Shout/);
+  assert.equal(await js(`document.getElementById("check-results").textContent`), "");
+
+  await js(`document.getElementById("leave").click()`);
+});
+
+test("leaving during a check raises no error", { skip }, async () => {
+  await js(`document.getElementById("tab-challenges").click(); document.querySelector('[data-challenge="two-lines"] button').click()`);
+  await until(`!document.getElementById("challenge-bar").hidden`);
+
+  await js(`window.asmSimulator.editor.source = ".ORIG x3000\\nHALT\\n.END";
+    document.getElementById("check").click();
+    document.getElementById("leave").click()`);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  assert.equal(await js(`document.getElementById("error").textContent`), "");
+  assert.deepEqual(browser.consoleErrors, []);
+});
