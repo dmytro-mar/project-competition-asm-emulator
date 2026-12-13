@@ -260,6 +260,10 @@ header h1 {
   display: none;
 }
 
+.save-notice {
+  margin-bottom: calc(var(--px) * 6);
+}
+
 .error-list {
   display: grid;
   justify-items: start;
