@@ -1,7 +1,7 @@
 import { renderChallenges, renderResults } from "./challenges.js";
 import { createEditor } from "./editor.js";
 import { createRoom } from "./room.js";
-import { clearSave, readSave, restore, serialize, writeSave } from "./save.js";
+import { SAVE_KEY, clearSave, readSave, restore, serialize, writeSave } from "./save.js";
 import { addMoney, buy, claimReward, hertz, install, installedIds, newGame, renderMoney, renderShop } from "./shop.js";
 
 const SELF_LOOP = 0x0fff;
@@ -360,10 +360,11 @@ async function setup(emulator) {
   let active = null;
   let saveTimer = null;
   let resetting = false;
+  let replaced = false;
 
   const saveProgress = () => {
     clearTimeout(saveTimer);
-    if (resetting) return;
+    if (resetting || replaced) return;
 
     const all = new Map(drafts);
     if (active) all.set(active.id, editor.source);
@@ -453,6 +454,17 @@ async function setup(emulator) {
     resetting = true;
     clearSave();
     window.location.reload();
+  });
+
+  // Each tab holds its own copy of the game, so once another tab saves or resets, anything this
+  // tab wrote would bring back stale progress over it; it stops saving and asks for a reload.
+  window.addEventListener("storage", (event) => {
+    if (event.key !== SAVE_KEY && event.key !== null) return;
+
+    replaced = true;
+    clearTimeout(saveTimer);
+    document.getElementById("save-notice").textContent =
+      "The game was changed in another tab, so this tab no longer saves. Reload the page to continue here.";
   });
 
   // A save would be lost on reload if typing had not paused long enough to write it yet.

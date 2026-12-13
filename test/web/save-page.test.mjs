@@ -75,3 +75,21 @@ test("reset progress deletes the save after confirming", { skip }, async () => {
   assert.ok(await installed("ram-4k"));
   assert.deepEqual(browser.consoleErrors, []);
 });
+
+// Browsers send the storage event only to the other tabs, so the page is handed one as if
+// another tab had just saved.
+test("a tab stops saving once another tab saved the game", { skip }, async () => {
+  const before = await js(`localStorage.getItem("asm-simulator-save")`);
+
+  await js(`window.dispatchEvent(new StorageEvent("storage", { key: "asm-simulator-save", newValue: "{}" }))`);
+  await js(`document.querySelector('[data-buy="cpu-1khz"]').click()`);
+  await until(`document.querySelector('[data-part="cpu-1khz"] .shop-installed') !== null`);
+
+  assert.equal(await js(`localStorage.getItem("asm-simulator-save")`), before, "the other tab's save is kept");
+  assert.match(await js(`document.getElementById("save-notice").textContent`), /changed in another tab/);
+
+  await reload();
+
+  assert.equal(await js(`document.getElementById("save-notice").textContent`), "");
+  assert.equal(await money(), "100");
+});
