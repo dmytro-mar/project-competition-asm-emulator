@@ -217,6 +217,23 @@ func (b *bus) Read(addr uint32) uint32 {
 	}
 }
 
+// Peek reads the keyboard registers without taking the key or counting as a poll; every other
+// address reads as usual.
+func (b *bus) Peek(addr uint32) uint32 {
+	switch addr {
+	case KBSR:
+		if b.m.Console.KeyReady() {
+			return statusReady
+		}
+
+		return 0
+	case KBDR:
+		return uint32(b.m.Console.PeekKey())
+	default:
+		return b.Read(addr)
+	}
+}
+
 func (b *bus) WriteRAM(addr, value uint32) {
 	b.ram.Write(addr, value)
 }

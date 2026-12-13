@@ -18,6 +18,13 @@ type LoadChecker interface {
 	CheckLoad(origin uint32, count int) error
 }
 
+// Peeker is implemented by memories whose device registers react to being read, such as a
+// keyboard register that hands over its key. Peek returns what a read would without that
+// reaction, so looking at memory from outside the program never changes what the program sees.
+type Peeker interface {
+	Peek(addr uint32) uint32
+}
+
 type Memory16 struct {
 	words []uint16
 }
