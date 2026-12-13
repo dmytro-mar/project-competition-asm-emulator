@@ -468,3 +468,38 @@ func TestTextOnlyDisplayNeverOpensAPopup(t *testing.T) {
 		t.Fatalf("output = %q, popup shown = %v; want only terminal text", out, popupShown(m))
 	}
 }
+
+// A beginner's buffer pointer left at zero fills the trap table; reset must bring the OS back.
+func TestResetRestoresOverwrittenOS(t *testing.T) {
+	m, _ := boot(t, `.ORIG x3000
+        AND R0, R0, #0
+        LD R2, COUNT
+FILL    STR R0, R1, #0
+        ADD R1, R1, #1
+        ADD R2, R2, #-1
+        BRp FILL
+        BR FILL
+COUNT   .FILL #64
+        .END`)
+
+	_, _ = m.Run(1000)
+
+	if m.Memory.Read(0x25) != 0 {
+		t.Fatalf("setup: the HALT vector was not overwritten")
+	}
+
+	hello, err := asm.Assemble(".ORIG x3000\nLEA R0, MSG\nPUTS\nHALT\nMSG .STRINGZ \"hi\"\n.END")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := m.Load(hello.Origin, hello.Words); err != nil {
+		t.Fatal(err)
+	}
+
+	m.Reset()
+
+	if out := finish(t, m); out != "hi\n" {
+		t.Errorf("output after reset = %q, want %q", out, "hi\n")
+	}
+}
