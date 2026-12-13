@@ -55,6 +55,38 @@ func TestKeyboardDataTakesKey(t *testing.T) {
 	}
 }
 
+// The memory view reads through ReadRange while a program runs; looking at the keyboard
+// registers must neither take a key nor count as the program polling for one.
+func TestReadRangeLeavesKeyboardAlone(t *testing.T) {
+	m := lc3.New()
+
+	if got := m.ReadRange(lc3.KBSR, 3); got[0] != 0 || got[2] != 0 {
+		t.Fatalf("KBSR, KBDR with no key = x%04X, x%04X; want x0000, x0000", got[0], got[2])
+	}
+
+	m.ReadRange(lc3.KBSR, 3)
+	device(t, m, ldi(0, 0), lc3.KBSR)
+
+	if m.Console.Waiting() {
+		t.Fatal("the program waits for a key after one poll of its own")
+	}
+
+	if err := m.Console.Type("xy"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := m.ReadRange(lc3.KBSR, 3); got[0] != 0x8000 || got[2] != 'x' {
+		t.Fatalf("KBSR, KBDR with keys waiting = x%04X, x%04X; want x8000, 'x'", got[0], got[2])
+	}
+
+	device(t, m, ldi(0, 0), lc3.KBDR)
+	device(t, m, ldi(1, 0), lc3.KBDR)
+
+	if m.Regs[0] != 'x' || m.Regs[1] != 'y' {
+		t.Fatalf("the program read %q, %q; want 'x', 'y'", rune(m.Regs[0]), rune(m.Regs[1]))
+	}
+}
+
 func TestDisplayIsReadyAndPrints(t *testing.T) {
 	m := lc3.New()
 

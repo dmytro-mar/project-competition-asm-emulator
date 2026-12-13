@@ -34,10 +34,16 @@ func (m *Machine) State() State {
 	return s
 }
 
+// ReadRange is how the machine is looked at from outside, so it peeks where the memory can.
 func (m *Machine) ReadRange(start uint32, count int) []uint32 {
+	read := m.Memory.Read
+	if p, ok := m.Memory.(Peeker); ok {
+		read = p.Peek
+	}
+
 	words := make([]uint32, count)
 	for i := range words {
-		words[i] = m.Memory.Read(start + uint32(i))
+		words[i] = read(start + uint32(i))
 	}
 
 	return words

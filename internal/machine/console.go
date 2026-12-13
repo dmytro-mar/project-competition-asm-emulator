@@ -57,6 +57,15 @@ func (c *Console) ReadKey() byte {
 	return key
 }
 
+// PeekKey returns the key ReadKey would, leaving it queued.
+func (c *Console) PeekKey() byte {
+	if len(c.input) == 0 {
+		return 0
+	}
+
+	return c.input[0]
+}
+
 func (c *Console) Print(ch byte) {
 	if len(c.output) >= MaxOutput {
 		c.output = append(c.output[:0], c.output[len(c.output)-MaxOutput/2:]...)
